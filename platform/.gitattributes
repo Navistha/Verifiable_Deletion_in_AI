@@ -1,0 +1,5 @@
+# Line endings for the Maven Wrapper. Windows batch files need CRLF (cmd can misread labels
+# and goto with LF), shell scripts need LF. Without this, `git am` and some editors change them.
+mvnw      text eol=lf
+mvnw.cmd  text eol=crlf
+*.sh      text eol=lf

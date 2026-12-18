@@ -1,0 +1,8 @@
+store,locator
+# Made up: postgres rows masked (the scanner no longer finds the content), minio, pgvector and redis
+# untouched, and the chunk carol still owns masked too.
+minio,ref-uploads/documents/a1
+minio,ref-uploads/documents/b1
+pgvector,refapp.ref_embedding/a1-0
+redis,ref:preview:a1
+minio,ref-uploads/documents/c1

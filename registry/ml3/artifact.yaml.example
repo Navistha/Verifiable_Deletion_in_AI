@@ -1,0 +1,10 @@
+# ML 3 · Navistha. Copy to <name>-<version>.yaml for each new artifact, e.g. a gate configuration.
+# Keep the large file outside Git. Use a repository-relative path without credentials.
+owner: ml3
+name: null
+version: null
+date: null
+sha256: null  # 64 hexadecimal characters from the actual file
+path: shared/ml3/
+configuration: null
+source_run: null  # experiments/ml3/<run-id>/run.yaml

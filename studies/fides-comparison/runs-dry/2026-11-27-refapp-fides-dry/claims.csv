@@ -1,0 +1,3 @@
+tool,subject,claimed_complete,evidence
+fides,alice,true,query-log
+fides,bob,true,query-log

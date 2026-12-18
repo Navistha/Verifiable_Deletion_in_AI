@@ -1,0 +1,15 @@
+# ML 1 · Dify. Copy to pin.yaml after verifying a disposable deployment.
+# Put the pinned Compose file and synthetic seed script here. Keep passwords in local environment variables.
+# Trace upload metadata, child chunks, object storage and the embedding cache. Confirm how the tenant and dataset constrain the vector lookup.
+# Share the verified inventory with Java 1 and Java 2. See ../../../../docs/java1/three-apps-and-fides.md.
+app: dify
+version: null
+image_digests: {}
+checked_on: null
+compose_file: null
+seed_script: null
+metadata_engine: null
+object_storage: null
+vector_or_search_backend: null
+verified_stores: []
+evidence_run_id: null

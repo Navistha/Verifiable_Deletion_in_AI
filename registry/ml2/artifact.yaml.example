@@ -1,0 +1,10 @@
+# ML 2 · Mridul. Copy to <name>-<version>.yaml for each new artifact, e.g. a retain-only twin.
+# Keep the large file outside Git. Use a repository-relative path without credentials.
+owner: ml2
+name: null
+version: null
+date: null
+sha256: null  # 64 hexadecimal characters from the actual file
+path: shared/ml2/
+configuration: null
+source_run: null  # experiments/ml2/<run-id>/run.yaml

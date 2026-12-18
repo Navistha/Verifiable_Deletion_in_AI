@@ -1,0 +1,10 @@
+# ML 1 · Nehal. Copy to <name>-<version>.yaml for each new artifact, e.g. a frozen embedding cache.
+# Keep the large file outside Git. Use a repository-relative path without credentials.
+owner: ml1
+name: null
+version: null
+date: null
+sha256: null  # 64 hexadecimal characters from the actual file
+path: shared/ml1/
+configuration: null
+source_run: null  # experiments/ml1/<run-id>/run.yaml

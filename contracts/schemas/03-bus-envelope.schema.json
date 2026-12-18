@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:03-bus-envelope:0.1",
+  "title": "Contract 3: bus message envelope",
+  "description": "DRAFT v0.1. Every RabbitMQ message in the project is wrapped in this envelope. Delivery is at-least-once, so every consumer must be safe to run twice. Store handlers: re-run a command whose idempotencyKey you have seen before (deleting what is already deleted is a no-op) and re-scan; a repeated key means the previous attempt failed or its result was lost, so never skip it. Result consumers: de-duplicate on messageId.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "messageId", "idempotencyKey", "requestId", "type", "attempt", "createdAt", "payload"],
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "messageId": { "description": "Unique per message; a broker redelivery of the same message keeps the same id. Result consumers de-duplicate on this.", "type": "string", "format": "uuid" },
+    "idempotencyKey": { "description": "Same for every attempt of the same logical command, e.g. '<requestId>:<store>'. Lets a handler recognise a retry; it is NOT a reason to skip the work.", "type": "string", "minLength": 8, "maxLength": 200 },
+    "requestId": { "type": "string", "format": "uuid" },
+    "type": { "type": "string", "enum": ["STORE_DELETE_COMMAND", "STORE_RESULT", "UNLEARN_REQUEST", "UNLEARN_RESULT", "REQUEST_STATUS_EVENT"] },
+    "attempt": { "description": "For a command: which attempt this is (1, 2, ...). For a result: the attempt of the command it answers.", "type": "integer", "minimum": 1 },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "payload": { "description": "Validated separately against the schema for 'type' (02, 03a, 04, 07).", "type": "object" }
+  }
+}

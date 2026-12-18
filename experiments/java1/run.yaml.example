@@ -1,0 +1,13 @@
+# Java 1 · Amaan. Copy to <run-id>/run.yaml alongside the small results for one run.
+# Record request ID, attempt, terminal state and eligible target count. Full protocol in ../../studies/README.md.
+owner: java1
+run_id: null
+git_commit: null
+command: null
+configuration: null
+seed: null
+versions: {}
+inputs: []  # Paths to registry records
+results: []  # CSV, JSON or plot paths relative to this record
+measurements: {}
+limitations: null

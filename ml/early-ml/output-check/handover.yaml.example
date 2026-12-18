@@ -1,0 +1,15 @@
+# ML 1 puts the output-check code, small configuration and test here.
+# Use passing and failing examples to confirm the output statistic and threshold direction.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: output-check
+target_week: 9
+from: ml1
+to: ml2
+destination: ml/models/checks/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

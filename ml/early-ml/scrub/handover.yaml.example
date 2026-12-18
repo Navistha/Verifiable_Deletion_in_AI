@@ -1,0 +1,15 @@
+# ML 1 puts the scrub code, small configuration and test here.
+# Transfer the SCRUB configuration and test. Compare the two objective terms and final check results.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: scrub
+target_week: 10
+from: ml1
+to: ml3
+destination: ml/unlearning/methods/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

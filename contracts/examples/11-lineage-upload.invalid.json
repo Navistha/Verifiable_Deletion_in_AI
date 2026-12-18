@@ -1,0 +1,1 @@
+{ "schemaVersion": "0.1", "subjectId": "synthetic-user-1", "document": { "kind": "FILE", "store": "MinIO", "locator": "" }, "derived": [ { "kind": "CHUNK", "store": "postgres", "locator": "x", "contentHash": "not-a-hash" } ] }

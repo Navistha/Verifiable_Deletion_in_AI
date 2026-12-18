@@ -1,0 +1,5 @@
+tool,subject,claimed_complete,evidence
+lineage,alice,true,scan
+lineage,bob,true,scan
+fides,alice,true,query-log
+fides,bob,true,query-log

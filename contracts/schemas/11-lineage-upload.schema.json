@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:11-lineage-upload:0.1",
+  "title": "Contract 11: lineage upload (lineage export)",
+  "description": "DRAFT v0.1, written by java1. Sent by an app (APP key) to POST /api/v1/lineage/uploads BEFORE it writes the pieces: one call per uploaded document, listing every piece derived from it. Also produced by the lineage adapters that rebuild lineage for Open WebUI, Dify and RAGFlow from their own tables. Needs a second approver only if another owner reads it (see contracts/README.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "subjectId", "document", "derived"],
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "subjectId": {
+      "description": "The app's id for the user who uploaded. Synthetic ids only in this project.",
+      "type": "string", "minLength": 1, "maxLength": 128
+    },
+    "document": { "$ref": "#/$defs/piece" },
+    "derived": {
+      "description": "Everything made from the document. A piece's parent must be listed before it.",
+      "type": "array", "maxItems": 10000,
+      "items": { "$ref": "#/$defs/piece" }
+    }
+  },
+  "$defs": {
+    "piece": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "store", "locator"],
+      "properties": {
+        "kind": { "enum": ["DOCUMENT", "CHUNK", "EMBEDDING", "CACHE_ENTRY", "OBJECT", "MODEL_SHARD", "ROW"] },
+        "store": {
+          "description": "Must match a store name in the control plane's vd.bus.stores, e.g. postgres, pgvector, minio, redis, chroma, weaviate, search-index.",
+          "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+        },
+        "locator": {
+          "description": "Where exactly, in the format the store's handler understands (docs/java1/LOCATORS.md).",
+          "type": "string", "minLength": 1, "maxLength": 1024
+        },
+        "contentHash": {
+          "description": "SHA-256 of the content, lowercase hex, so a scan can find copies. Null when unknown.",
+          "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"
+        },
+        "derivedFrom": {
+          "description": "Locator of the parent piece in this same upload. Null or absent: derived from the document.",
+          "type": ["string", "null"], "minLength": 1, "maxLength": 1024
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+subject,store,kind,locator
+# Made-up data to test the scorer, NOT results.
+# alice and bob (both deleted) share chunk ab-0; alice and carol (carol NOT deleted) share chunk ac-0.
+alice,minio,DOCUMENT,ref-uploads/documents/a1
+alice,postgres,CHUNK,refapp.ref_chunk/a1-0
+alice,pgvector,EMBEDDING,refapp.ref_embedding/a1-0
+alice,redis,CACHE_ENTRY,ref:preview:a1
+alice,postgres,CHUNK,refapp.ref_chunk/ab-0
+alice,postgres,CHUNK,refapp.ref_chunk/ac-0
+bob,minio,DOCUMENT,ref-uploads/documents/b1
+bob,postgres,CHUNK,refapp.ref_chunk/ab-0
+carol,minio,DOCUMENT,ref-uploads/documents/c1
+carol,postgres,CHUNK,refapp.ref_chunk/ac-0

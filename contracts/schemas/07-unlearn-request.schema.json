@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:07-unlearn-request:0.1",
+  "title": "Contract 7: unlearn request",
+  "description": "PROPOSAL v0.1 written by java1 so the control plane can be built and tested; ml3 owns contract 7 and should rewrite it freely. Sent by the control plane to the ML worker (exchange vd.ml, routing key unlearn) when the lineage plan contains MODEL_SHARD pieces: 'these training examples of this model must be forgotten'. One request per model. Wrapped in a contract 3 envelope of type UNLEARN_REQUEST; the idempotency key is the same for every attempt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "model", "targets"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "model": {
+      "description": "Which model: the 'store' of the MODEL_SHARD pieces in the lineage graph, e.g. model-tier1.",
+      "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    },
+    "targets": {
+      "description": "Locators of the training examples or shards to forget, as recorded in the lineage graph.",
+      "type": "array", "minItems": 1, "maxItems": 10000,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+    },
+    "deadline": {
+      "description": "When the whole deletion request must be verified; the ML side may pick a cheaper ladder step to meet it.",
+      "type": "string", "format": "date-time"
+    }
+  }
+}

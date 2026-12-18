@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Parent build file for every Java module. Owner: java1.
+
+  What this file does:
+  - Inherits from spring-boot-starter-parent, which fixes the version of every
+    Spring, Jackson, PostgreSQL, RabbitMQ, JUnit and Testcontainers library for us.
+    That is why the child poms list dependencies WITHOUT version numbers.
+  - Lists only the top-level modules. control-plane has its own aggregator pom,
+    so java2 never edits java1's module list (and the other way round).
+  - Pins the Java version (25) for every module.
+
+  java2: add your top-level modules (handlers, audit, verdict, dashboard) to <modules>
+  in your own pull request; that is the only line of this file you need.
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.2.0</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>org.verifiabledeletion</groupId>
+    <artifactId>platform</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+    <packaging>pom</packaging>
+    <name>platform</name>
+
+    <modules>
+        <module>common</module>
+        <module>control-plane</module>
+        <module>reference-app</module>
+    </modules>
+
+    <properties>
+        <java.version>25</java.version>
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <minio.version>8.5.17</minio.version>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- Set the zone before JDBC connects. Some PostgreSQL images reject legacy host aliases. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-Duser.timezone=UTC</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- Our own modules, so children can depend on each other without repeating the version. -->
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>common</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>lineage</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>bus</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>completion</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>adapters</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.verifiabledeletion</groupId>
+                <artifactId>retention</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <!-- S3 client for MinIO, used by the reference app to store uploaded files. -->
+            <dependency>
+                <groupId>io.minio</groupId>
+                <artifactId>minio</artifactId>
+                <version>${minio.version}</version>
+            </dependency>
+            <!-- Validates JSON messages against the schemas in /contracts. -->
+            <dependency>
+                <groupId>com.networknt</groupId>
+                <artifactId>json-schema-validator</artifactId>
+                <version>${json-schema-validator.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>

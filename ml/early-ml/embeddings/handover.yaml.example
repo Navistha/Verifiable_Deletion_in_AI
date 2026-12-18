@@ -1,0 +1,15 @@
+# ML 1 puts the embeddings code, small configuration and test here.
+# Record the encoder revision and ordering. Recompute a small sample and verify the cached file checksum.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: embeddings
+target_week: 3
+from: ml1
+to: ml2
+destination: ml/models/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

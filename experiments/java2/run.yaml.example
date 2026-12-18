@@ -1,0 +1,13 @@
+# Java 2 · Mahi. Copy to <run-id>/run.yaml alongside the small results for one run.
+# Record cleanup mode, scan method, surviving markers and time to verification. Full protocol in ../../studies/README.md.
+owner: java2
+run_id: null
+git_commit: null
+command: null
+configuration: null
+seed: null
+versions: {}
+inputs: []  # Paths to registry records
+results: []  # CSV, JSON or plot paths relative to this record
+measurements: {}
+limitations: null

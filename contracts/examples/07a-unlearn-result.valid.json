@@ -1,0 +1,3 @@
+{ "requestId": "0b6f1c8e-4d0a-4b7e-9a3e-2f5d8c1a7b90", "model": "model-tier1", "outcome": "UNLEARNED", "method": "GRADIENT_ASCENT", "escalated": false,
+  "checks": [ { "name": "membership-inference", "passed": true, "value": 0.51, "threshold": 0.55 }, { "name": "canary-exposure", "passed": true } ],
+  "cost": { "wallSeconds": 412.5, "gpuSeconds": 0 }, "evidenceRef": "ml3:run-77" }

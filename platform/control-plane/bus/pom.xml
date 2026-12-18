@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  bus: the RabbitMQ side of the control plane. Owner: java1.
+    - BusTopology:  exchanges, one queue per store, dead-letter queue, unroutable queue
+    - OutboxWriter: saves an outgoing message in the SAME database transaction as the change
+    - OutboxRelay:  a background job that moves saved messages from the outbox table to RabbitMQ
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.verifiabledeletion</groupId>
+        <artifactId>control-plane</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>bus</artifactId>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.verifiabledeletion</groupId>
+            <artifactId>common</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-jdbc</artifactId>
+        </dependency>
+    </dependencies>
+</project>

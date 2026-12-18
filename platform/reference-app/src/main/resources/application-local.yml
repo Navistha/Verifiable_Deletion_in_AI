@@ -1,0 +1,7 @@
+# Profile "local": your laptop without Ollama. Swaps the real embedding model for the
+# offline hashing embedder. Search still works, just with word overlap instead of meaning.
+ref:
+  embedder: hashing
+
+server:
+  address: 127.0.0.1

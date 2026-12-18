@@ -1,0 +1,10 @@
+# Java 1 · Amaan. Copy to <name>-<version>.yaml for each new artifact, e.g. a reference-app seed.
+# Keep the large file outside Git. Use a repository-relative path without credentials.
+owner: java1
+name: null
+version: null
+date: null
+sha256: null  # 64 hexadecimal characters from the actual file
+path: shared/java1/
+configuration: null
+source_run: null  # experiments/java1/<run-id>/run.yaml

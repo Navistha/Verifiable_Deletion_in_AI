@@ -1,0 +1,11 @@
+# Profile "local": your own laptop. Turn it on with -Dspring-boot.run.profiles=local
+# (add ,stub-handlers to get the pretend store handlers too).
+#
+# It allows the public dev-only secrets from application.yml. Never use it for a shared or
+# deployed instance; there, set VD_PSEUDONYM_SECRET, VD_CLIENT_KEY, VD_APP_KEY and
+# VD_ADMIN_KEY (each at least 32 random characters, all different) instead.
+vd:
+  allow-dev-defaults: true
+
+server:
+  address: 127.0.0.1

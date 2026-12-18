@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:02-request-status-event:0.1",
+  "title": "Contract 2: request status event",
+  "description": "DRAFT v0.1. Emitted every time a deletion request changes state. The allowed moves are listed in docs/java1/state-machine.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "requestId", "to", "at"],
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "requestId": { "type": "string", "format": "uuid" },
+    "from": { "description": "Absent on the first event (the request was just created).", "$ref": "#/$defs/status" },
+    "to": { "$ref": "#/$defs/status" },
+    "at": { "type": "string", "format": "date-time" },
+    "reason": { "type": "string", "maxLength": 4000 }
+  },
+  "$defs": {
+    "status": {
+      "type": "string",
+      "enum": ["RECEIVED", "FANNED_OUT", "PARTIALLY_DONE", "VERIFIED", "FAILED", "EXPIRED"]
+    }
+  }
+}

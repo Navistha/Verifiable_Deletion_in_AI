@@ -1,0 +1,84 @@
+# VARIANT of refapp-dataset.yml (embedding typed as string). Fides dataset for the reference app's PostgreSQL tables (schema refapp).
+# Written for ethyca-fides 2.86.2 (latest on PyPI on 2026-11-26). Checked: parses as a fideslang
+# 3.1.4 Dataset and uses only default-taxonomy categories (Fides 2.86.2 pins fideslang 3.1.3).
+# NOT yet loaded into a running Fides server or used for a privacy request.
+#
+# Fair-config notes (see ../README.md, "Each tool at its best"):
+#  - Every column holding user content is annotated, including the embedding vector, so Fides
+#    gets every chance to reach derived data.
+#  - The user identity is ref_document.subject_id, given to Fides as the built-in "external_id".
+#  - MinIO (the uploaded files) and Redis (previews) are NOT in this dataset: in 2.86.2 the S3
+#    connector does no privacy-request work (its query_config raises NotImplementedError, and
+#    retrieve_data/mask_data return nothing) and there is no Redis connector. Re-check on the
+#    version actually run; if that changed, add them here.
+dataset:
+  - fides_key: refapp_postgres
+    name: Reference app (PostgreSQL)
+    description: Documents, chunks and embeddings of the verifiable-deletion reference app.
+    collections:
+      - name: ref_document
+        fields:
+          - name: id
+            data_categories: [system.operations]
+            fides_meta:
+              primary_key: true
+          - name: subject_id
+            data_categories: [user.unique_id]
+            fides_meta:
+              identity: external_id
+              data_type: string
+          - name: filename
+            data_categories: [user.content]
+            fides_meta:
+              data_type: string
+          - name: object_key
+            data_categories: [system.operations]
+          - name: sha256
+            data_categories: [system.operations]
+          - name: created_at
+            data_categories: [system.operations]
+
+      - name: ref_chunk
+        fields:
+          - name: id
+            data_categories: [system.operations]
+            fides_meta:
+              primary_key: true
+          - name: document_id
+            data_categories: [system.operations]
+            fides_meta:
+              references:
+                - dataset: refapp_postgres
+                  field: ref_document.id
+                  direction: from
+          - name: seq
+            data_categories: [system.operations]
+          - name: text
+            data_categories: [user.content]
+            fides_meta:
+              data_type: string
+          - name: sha256
+            data_categories: [system.operations]
+
+      - name: ref_embedding
+        fields:
+          - name: id
+            data_categories: [system.operations]
+            fides_meta:
+              primary_key: true
+          - name: chunk_id
+            data_categories: [system.operations]
+            fides_meta:
+              references:
+                - dataset: refapp_postgres
+                  field: ref_chunk.id
+                  direction: from
+          - name: model
+            data_categories: [system.operations]
+          - name: embedding
+            # VARIANT: declared as a string so Fides is willing to mask it (without a data_type it
+            # skips the field with a warning, as the dry run showed). Writing "MASKED" into a vector
+            # column must then fail in PostgreSQL; this variant checks Fides reports that failure.
+            data_categories: [user.content]
+            fides_meta:
+              data_type: string

@@ -1,0 +1,15 @@
+# ML 1 puts the twin code, small configuration and test here.
+# Train on retained records only. Record the reference metrics and seed list for at least five seeds.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: twin
+target_week: 5
+from: ml1
+to: ml2
+destination: ml/models/tier1/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

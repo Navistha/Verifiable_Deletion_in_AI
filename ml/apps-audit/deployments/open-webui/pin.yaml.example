@@ -1,0 +1,15 @@
+# ML 1 · Open WebUI. Copy to pin.yaml after verifying a disposable deployment.
+# Put the pinned Compose file and synthetic seed script here. Keep passwords in local environment variables.
+# Follow a file through extracted text, knowledge links and each vector collection. Check whether file bytes are local or in object storage.
+# Share the verified inventory with Java 1 and Java 2. See ../../../../docs/java1/three-apps-and-fides.md.
+app: open-webui
+version: null
+image_digests: {}
+checked_on: null
+compose_file: null
+seed_script: null
+metadata_engine: null
+object_storage: null
+vector_or_search_backend: null
+verified_stores: []
+evidence_run_id: null

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:07a-unlearn-result:0.1",
+  "title": "Contract 7a: unlearn result",
+  "description": "PROPOSAL v0.1 written by java1; ml3 owns it. Sent by the ML worker back to exchange vd.results, routing key unlearn-result, in a contract 3 envelope of type UNLEARN_RESULT whose 'attempt' echoes the request's. The control plane accepts UNLEARNED as proof only if at least one forgetting check ran and every check passed; NOT_TRAINED (the targets were never in the model) needs the same.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "model", "outcome", "checks"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "model": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "outcome": { "enum": ["UNLEARNED", "NOT_TRAINED", "FAILED"] },
+    "method": {
+      "description": "Which ladder step was used (the plan's \"ladder step\"), e.g. RETRAIN_SHARD, GRADIENT_ASCENT, SCRUB.",
+      "type": "string", "maxLength": 64
+    },
+    "escalated": {
+      "description": "True if the escalation gate moved to a stronger (more expensive) step because a cheaper one failed its checks.",
+      "type": "boolean"
+    },
+    "checks": {
+      "description": "The forgetting checks (ml2's) and their verdicts.",
+      "type": "array", "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "passed"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "passed": { "type": "boolean" },
+          "value": { "type": "number" },
+          "threshold": { "type": "number" }
+        }
+      }
+    },
+    "cost": {
+      "description": "What the unlearning cost (the plan's contract 7 lists cost). For the ladder study; the control plane only records it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "wallSeconds": { "type": "number", "minimum": 0 },
+        "gpuSeconds": { "type": "number", "minimum": 0 }
+      }
+    },
+    "evidenceRef": { "type": "string", "maxLength": 512 },
+    "error": { "type": "string", "maxLength": 4000 }
+  }
+}

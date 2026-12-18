@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Aggregator for the control plane. Owner: java1.
+  Order matters only for readability; Maven works out the build order from dependencies.
+    retention  - pure Java: hold or erase rules (no Spring)
+    completion - pure Java: the verified-completion rule (no Spring)
+    lineage    - the lineage graph (SQL tables + service)
+    bus        - RabbitMQ topology and the outbox relay
+    adapters   - rebuild lineage for Open WebUI, Dify and RAGFlow from their own tables
+    api        - the runnable Spring Boot app that wires everything together
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.verifiabledeletion</groupId>
+        <artifactId>platform</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>control-plane</artifactId>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>retention</module>
+        <module>completion</module>
+        <module>lineage</module>
+        <module>bus</module>
+        <module>adapters</module>
+        <module>api</module>
+    </modules>
+</project>

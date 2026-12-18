@@ -1,0 +1,53 @@
+# CI for java1's code. Owner: java1.
+# Runs on every push and pull request that touches the control plane, the shared Java build
+# or the contracts. Testcontainers needs Docker, which GitHub's ubuntu runners have.
+name: ci-java1
+
+on:
+  push:
+    paths:
+      - "platform/pom.xml"
+      - "platform/common/**"
+      - "platform/control-plane/**"
+      - "platform/reference-app/**"
+      - "platform/.mvn/**"
+      - "platform/mvnw*"
+      - "infra/**"
+      - "contracts/**"
+      - "studies/fides-comparison/**"
+      - ".github/workflows/ci-java1.yml"
+  pull_request:
+    paths:
+      - "platform/pom.xml"
+      - "platform/common/**"
+      - "platform/control-plane/**"
+      - "platform/reference-app/**"
+      - "platform/.mvn/**"
+      - "platform/mvnw*"
+      - "infra/**"
+      - "contracts/**"
+      - "studies/fides-comparison/**"
+      - ".github/workflows/ci-java1.yml"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Validate local stack
+        run: docker compose --env-file ../infra/.env.example -f ../infra/base.yml config -q
+      - name: Build and test (unit + Testcontainers)
+        run: bash mvnw -B verify -pl common,control-plane/retention,control-plane/completion,control-plane/lineage,control-plane/bus,control-plane/api,control-plane/adapters,reference-app -am
+      - name: Check scanner syntax
+        run: bash -n ../studies/fides-comparison/ground-truth/refapp-scan.sh
+      - name: Fides comparison scorer self-test
+        working-directory: studies/fides-comparison
+        run: java score/Score.java --self-test

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:04-store-handler-result:0.1",
+  "title": "Contract 4: store handler result",
+  "description": "DRAFT v0.1. Payload of a STORE_RESULT envelope, sent by a handler (java2, or ml1's vector worker) after it deleted and scanned one store.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "store", "outcome", "cleanupForced", "scan"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "store": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,40}$" },
+    "outcome": {
+      "description": "DELETED: removed and scan ran. RETAINED_SHARED: kept on purpose because another user still owns it. NOT_FOUND: nothing to delete. FAILED: the handler gave up (the bus may retry).",
+      "type": "string",
+      "enum": ["DELETED", "RETAINED_SHARED", "NOT_FOUND", "FAILED"]
+    },
+    "cleanupForced": { "type": "boolean" },
+    "scan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "clean"],
+      "properties": {
+        "method": { "type": "string", "enum": ["CANARY", "CONTENT_HASH", "LOCATOR", "NONE"] },
+        "clean": { "description": "True when the scan found no trace of the deleted data.", "type": "boolean" },
+        "locationsFound": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "evidenceRef": { "description": "Pointer to the stored evidence (audit log entry id or file).", "type": "string" },
+    "error": { "type": "string", "maxLength": 2000 }
+  }
+}

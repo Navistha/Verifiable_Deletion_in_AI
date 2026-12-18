@@ -1,0 +1,16 @@
+{
+  "alice": {
+    "id": "pri_2407f029-8157-4e5a-ac2f-b1475776eb3b",
+    "status": "complete",
+    "created_at": "2026-11-26T21:43:27.441707Z",
+    "finished_processing_at": "2026-11-26T21:43:28.105170Z",
+    "policy": "vd_erasure"
+  },
+  "bob": {
+    "id": "pri_66ef503a-9fb5-433c-88db-ae79493c08df",
+    "status": "complete",
+    "created_at": "2026-11-26T21:43:28.136100Z",
+    "finished_processing_at": "2026-11-26T21:43:28.662407Z",
+    "policy": "vd_erasure"
+  }
+}

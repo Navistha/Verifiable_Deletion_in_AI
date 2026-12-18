@@ -1,0 +1,3 @@
+store,locator
+postgres,refapp.ref_chunk/ac-0
+minio,ref-uploads/documents/c1

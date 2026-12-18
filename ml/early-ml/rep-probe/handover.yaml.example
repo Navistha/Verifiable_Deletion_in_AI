@@ -1,0 +1,15 @@
+# ML 1 puts the rep-probe code, small configuration and test here.
+# Identify the layer and split used for the probe. Reproduce the statistic and decision on the same control.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: rep-probe
+target_week: 11
+from: ml1
+to: ml2
+destination: ml/models/checks/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

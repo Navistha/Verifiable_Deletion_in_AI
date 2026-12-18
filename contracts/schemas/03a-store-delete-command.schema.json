@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:03a-store-delete-command:0.1",
+  "title": "Contract 3a: store delete command (NEW, not in the original list of ten)",
+  "description": "DRAFT v0.1. Payload of a STORE_DELETE_COMMAND envelope: tells one store handler exactly what to delete, as found by the lineage graph. The original ten contracts had a handler RESULT but no COMMAND; this fills that gap and needs a number before the freeze.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["requestId", "store", "targets"],
+  "properties": {
+    "requestId": { "type": "string", "format": "uuid" },
+    "store": { "$ref": "#/$defs/store" },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "locator"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["DOCUMENT", "CHUNK", "EMBEDDING", "CACHE_ENTRY", "OBJECT", "MODEL_SHARD", "ROW"] },
+          "locator": { "description": "Store-specific address: 'table:id', a Redis key, a MinIO object key, a vector id.", "type": "string", "minLength": 1 },
+          "contentHash": { "description": "SHA-256 of the content, hex. Lets the handler scan for the content itself when no canary exists.", "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    },
+    "forceCleanup": { "description": "Run the store's physical cleanup (VACUUM, merge, compaction) before scanning.", "type": "boolean", "default": true }
+  },
+  "$defs": {
+    "store": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,40}$" }
+  }
+}

@@ -1,0 +1,15 @@
+# ML 1 puts the split code, small configuration and test here.
+# Rebuild the same split with the recorded seed. Verify the owner counts and disjoint forget and retain IDs.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: split
+target_week: 2
+from: ml1
+to: ml2
+destination: ml/models/data/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

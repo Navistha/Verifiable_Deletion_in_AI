@@ -1,0 +1,33 @@
+# ML 1 · Nehal
+
+App deployments, independent scans and early ML. Pin one deployment. Seed two synthetic users and find a marker independently before any deletion.
+
+## Work areas
+
+- [Read the ML workflow guide](../../ml/README.md)
+- [Deployment pins](../../ml/apps-audit/deployments)
+- [Canaries](../../ml/apps-audit/canaries/README.md)
+- [Scanners](../../ml/apps-audit/scanners/README.md)
+- [Audit rows](../../ml/apps-audit/audit-runs)
+- [Early transfers](../../ml/early-ml/HANDOVER.md)
+- [Java inputs](../java1/three-apps-and-fides.md)
+- [Paper assembly](../../paper/build/README.md)
+- [Reproduction](../../scripts/clean-clone/README.md)
+
+## Where your outputs belong
+
+| Output | Destination and timing |
+| --- | --- |
+| Reusable setup | [Your scripts](../../scripts/ml1/). Document the command and expected result here when it changes. |
+| Small run results | [Your experiments](../../experiments/ml1/). Copy the template for each run and record app digest, baseline scan, surviving markers and unexpected losses. |
+| Large artifact | Store the frozen embedding cache under `shared/ml1/` outside Git. Put its version and checksum in [your registry](../../registry/ml1/). |
+| Figure | Save the plot and update [your figure index](../../paper/figures/ml1/index.csv). An example is canary survival by app. |
+| Citation | Add the reference to [your BibTeX file](../../paper/refs/ml1.bib) and the check to [your provenance file](../../paper/provenance/ml1.csv). |
+| Work record | Update [hours.csv](hours.csv) weekly. At each [checkpoint](../checkpoints/), supply the `ml1` row with evidence and blockers. |
+
+[All roles](../../README.md) · [Documentation rules](../../DOCUMENTATION.md) · [Workflow](../architecture/README.md)
+
+
+## First steps
+
+Open the deployment template in [Open WebUI](../../ml/apps-audit/deployments/open-webui/pin.yaml.example), [Dify](../../ml/apps-audit/deployments/dify/pin.yaml.example) or [RAGFlow](../../ml/apps-audit/deployments/ragflow/pin.yaml.example). Copy it to `pin.yaml`. Record the actual image digest and store inventory before sharing it with the adapter and handler owners.

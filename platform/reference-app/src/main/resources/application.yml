@@ -1,0 +1,49 @@
+# Reference app settings. ${NAME:default} reads an environment variable from your .env.
+server:
+  port: 8110   # java1 block is 8100-8199; the control plane uses 8100
+
+spring:
+  application:
+    name: reference-app
+  datasource:
+    # Same PostgreSQL server as the control plane, but its own schema "refapp", so the two
+    # apps never see each other's tables (like a real app with its own database).
+    url: jdbc:postgresql://localhost:${PORT_POSTGRES:8101}/postgres
+    username: postgres
+    password: ${POSTGRES_PASSWORD:dev}
+    hikari:
+      # Every connection looks in refapp first, then public (where pgvector's type and operators live).
+      # Set here, not in the URL, so it survives tests that swap the URL for a container's.
+      connection-init-sql: set search_path to refapp, public
+  flyway:
+    schemas: refapp            # Flyway creates the schema and keeps its own history table there
+    default-schema: refapp
+  data:
+    redis:
+      host: localhost
+      port: ${PORT_REDIS:8102}
+  servlet:
+    multipart:
+      max-file-size: 5MB
+
+ref:
+  control-plane-url: ${VD_CONTROL_PLANE_URL:http://localhost:8100}
+  app-key: ${VD_APP_KEY:dev-only-app-key}       # same value as the control plane's VD_APP_KEY
+  minio:
+    endpoint: http://localhost:${PORT_MINIO:8103}
+    access-key: ${MINIO_ROOT_USER:minioadmin}   # MinIO's own defaults; infra/base.yml does not change them
+    secret-key: ${MINIO_ROOT_PASSWORD:minioadmin}
+    bucket: ref-uploads
+  chunk-size: 800        # characters per chunk
+  chunk-overlap: 100     # characters repeated between neighbouring chunks, so a sentence cut in two is still found
+  embedder: ollama       # "ollama" (real model) or "hashing" (offline stand-in, for tests and laptops without Ollama)
+  ollama:
+    url: http://localhost:${PORT_OLLAMA:8107}
+    model: nomic-embed-text   # 768 numbers per text; pull it once: docker exec <ollama container> ollama pull nomic-embed-text
+  cache-ttl: 1d
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

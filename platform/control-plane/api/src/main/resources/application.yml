@@ -1,0 +1,81 @@
+# Control plane settings. Every ${NAME:default} reads an environment variable (from your .env)
+# and falls back to the default after the colon. Defaults match infra/.env.example for java1.
+
+server:
+  port: 8100
+
+spring:
+  application:
+    name: control-plane
+  datasource:
+    url: jdbc:postgresql://localhost:${PORT_POSTGRES:8101}/postgres
+    username: postgres
+    password: ${POSTGRES_PASSWORD:dev}
+  rabbitmq:
+    host: localhost
+    port: ${PORT_RABBIT:8105}
+    username: guest
+    password: guest
+    publisher-confirm-type: simple     # the outbox relay waits for the broker to confirm each batch
+    listener:
+      simple:
+        default-requeue-rejected: false  # a message that keeps failing goes to the dead-letter queue, not back in line
+        retry:
+          enabled: true                  # in-process retries for OUR listener before giving up on a message
+          max-retries: 3
+          initial-interval: 1s
+          multiplier: 2
+
+vd:
+  bus:
+    # One queue per store. Names must match the 'store' used in lineage records and by java2's handlers.
+    stores: [postgres, sqlite, mysql, redis, minio, search-index, pgvector, chroma, weaviate]
+    max-attempts: 5
+    first-retry-after: 30s
+    relay-batch-size: 50
+    relay-interval: 500ms
+    outbox-retention: 7d       # published outbox rows are kept this long (for debugging), then purged
+    outbox-purge-interval: 1h
+  deletion:
+    default-deadline: 30d
+    # Used for tombstone pseudonyms. Set VD_PSEUDONYM_SECRET in your .env; never commit a real one.
+    pseudonym-secret: ${VD_PSEUDONYM_SECRET:dev-only-secret-change-me}
+    jobs-interval: 5s
+    # What a request needs from the models it touches (MODEL_SHARD pieces), see docs/java1/unlearning.md.
+    # STRICT: VERIFIED only if every model reports passing forgetting checks.
+    # STORES_ONLY: models do not block VERIFIED; the request records model-branch NOT_COVERED instead.
+    unlearning-policy: STRICT
+    # A model that has not answered gets the unlearn request again after this long (a retrain can
+    # take hours; the store backoff of seconds would give up on a model that is still working).
+    unlearning-silence: 12h
+  security:
+    # One API key per caller kind; send it in the X-API-Key header. Set the real ones in your .env.
+    # The dev-only defaults below are public (this file is on GitHub): the app refuses to start
+    # with them unless vd.allow-dev-defaults is true (the "local" profile sets it).
+    # Several keys per role: separate them with commas (one per app, or old+new while rotating).
+    client-keys: ${VD_CLIENT_KEY:dev-only-client-key}
+    app-keys: ${VD_APP_KEY:dev-only-app-key}
+    admin-keys: ${VD_ADMIN_KEY:dev-only-admin-key}
+  allow-dev-defaults: false
+  retention:
+    # OFF until the team agrees the rules (see docs/java1/retention.md). When on, a piece whose data
+    # type has a rule is not deleted yet: it is listed under "retained" and deleted by a follow-up
+    # request when its date comes (HOLD: never by itself). Example, all values placeholders:
+    #   enabled: true
+    #   rules:
+    #     - { data-type: access-log, keep-for: 365d, source: "placeholder: check DPDP Rules" }
+    #     - { data-type: legal-hold, hold: true, source: "court order (synthetic)" }
+    #   data-types:            # "[store/KIND]", "[store]" or "[KIND]" -> data type; brackets keep the "/"
+    #     "[postgres/ROW]": access-log
+    enabled: false
+  stub:
+    failing-stores: []   # stub-handlers profile only: these stores always report FAILED
+    silent-stores: []    # stub-handlers profile only: these stores (or models) never answer
+    failing-models: []   # stub-handlers profile only: the pretend ML worker reports FAILED for these models
+    leaky-models: []     # stub-handlers profile only: reports UNLEARNED, but a forgetting check fails
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

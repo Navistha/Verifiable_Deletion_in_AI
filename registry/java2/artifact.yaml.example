@@ -1,0 +1,10 @@
+# Java 2 · Mahi. Copy to <name>-<version>.yaml for each new artifact, e.g. a synthetic store snapshot.
+# Keep the large file outside Git. Use a repository-relative path without credentials.
+owner: java2
+name: null
+version: null
+date: null
+sha256: null  # 64 hexadecimal characters from the actual file
+path: shared/java2/
+configuration: null
+source_run: null  # experiments/java2/<run-id>/run.yaml

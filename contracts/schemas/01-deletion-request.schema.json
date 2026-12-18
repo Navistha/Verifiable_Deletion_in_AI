@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:verifiable-deletion:contract:01-deletion-request:0.1",
+  "title": "Contract 1: deletion request",
+  "description": "DRAFT v0.1, written by java1, not yet co-signed by ml3. Sent by a client to the request API to ask that one data subject be erased. The caller does NOT list stores: the lineage graph decides where the subject's data lives.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "subjectId", "idempotencyKey"],
+  "properties": {
+    "schemaVersion": { "const": "0.1" },
+    "subjectId": {
+      "description": "The app's id for the user to erase. Synthetic ids only in this project.",
+      "type": "string", "minLength": 1, "maxLength": 128
+    },
+    "idempotencyKey": {
+      "description": "Chosen by the caller. Sending the same key twice returns the first request instead of creating a second one.",
+      "type": "string", "minLength": 8, "maxLength": 128
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["USER_REQUEST", "ACCOUNT_CLOSED", "RETENTION_EXPIRED"],
+      "default": "USER_REQUEST"
+    },
+    "deadline": {
+      "description": "Latest time by which the deletion must be verified. If missing, the server applies its default (30 days).",
+      "type": "string", "format": "date-time"
+    }
+  }
+}

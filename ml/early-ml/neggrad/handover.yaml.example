@@ -1,0 +1,15 @@
+# ML 1 puts the neggrad code, small configuration and test here.
+# Reproduce a small NegGrad+ run before the pilot. Report forget and retain utility with the ascent weights.
+# Copy to handover.yaml when ready. The recipient records the rerun before updating ../HANDOVER.md.
+item: neggrad
+target_week: 6
+from: ml1
+to: ml3
+destination: ml/unlearning/methods/
+source_commit: null
+input_registry_records: []
+test_command: null
+expected_result: null
+recipient_result: null
+difference_and_explanation: null
+accepted_on: null

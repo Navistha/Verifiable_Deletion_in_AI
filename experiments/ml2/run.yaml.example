@@ -1,0 +1,13 @@
+# ML 2 · Mridul. Copy to <run-id>/run.yaml alongside the small results for one run.
+# Record split version, seed, check statistic, threshold and uncertainty. Full protocol in ../../studies/README.md.
+owner: ml2
+run_id: null
+git_commit: null
+command: null
+configuration: null
+seed: null
+versions: {}
+inputs: []  # Paths to registry records
+results: []  # CSV, JSON or plot paths relative to this record
+measurements: {}
+limitations: null

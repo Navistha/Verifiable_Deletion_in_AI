@@ -1,0 +1,13 @@
+# ML 3 · Navistha. Copy to <run-id>/run.yaml alongside the small results for one run.
+# Record method, forget fraction, decision, check evidence and relative cost. Full protocol in ../../studies/README.md.
+owner: ml3
+run_id: null
+git_commit: null
+command: null
+configuration: null
+seed: null
+versions: {}
+inputs: []  # Paths to registry records
+results: []  # CSV, JSON or plot paths relative to this record
+measurements: {}
+limitations: null
