@@ -51,4 +51,6 @@ Observed on the development Mac: [research log ML1-001 and ML1-002](../../docs/m
 
 Add reusable commands for app seeding here. Read a pinned app configuration and a seed. Create synthetic users and print the registry path. Repeating the seed should reproduce the same markers.
 
+The canary registry that seeding will read already exists; see [the canaries guide](../../ml/apps-audit/canaries/README.md). Seeding should take markers only from `load_plantable`, so negative controls are never uploaded.
+
 Include prerequisites, an invocation and expected output with the first script. Record run-specific results in [experiments](../../experiments/ml1/).

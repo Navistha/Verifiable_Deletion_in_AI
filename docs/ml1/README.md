@@ -32,4 +32,6 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 
 Check the machine first with `python3.11 scripts/ml1/doctor.py` from the root. Expect `Overall: ready` before deploying anything. Once a deployment's ports are agreed, add them with `--require-ports` so a busy port blocks the result. See [the scripts guide](../../scripts/ml1/README.md) for what each check means.
 
+Before uploading anything to an app, save the synthetic canaries with `python3.11 ml/apps-audit/canaries/registry.py create --seed <number> --name <name>`. Reuse that one registry for every tool. See [the canaries guide](../../ml/apps-audit/canaries/README.md).
+
 Open the deployment template in [Open WebUI](../../ml/apps-audit/deployments/open-webui/pin.yaml.example), [Dify](../../ml/apps-audit/deployments/dify/pin.yaml.example) or [RAGFlow](../../ml/apps-audit/deployments/ragflow/pin.yaml.example). Copy it to `pin.yaml`. Record the actual image digest and store inventory before sharing it with the adapter and handler owners.

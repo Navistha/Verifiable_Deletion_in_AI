@@ -37,3 +37,54 @@ One entry per real attempt, including failed ones. Append only: never edit a pas
 | Decision | Keep |
 | Paper use | None |
 | Superseded by | |
+
+## ML1-003 · Final preflight corrections and P01 acceptance
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-003 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Close the last two review items on the doctor. A Docker memory value of about 2e317 bytes or more crashed it with OverflowError. A synthetic test token was shaped like a real GitHub token. |
+| Approach | Memory above 2^63 − 1 bytes (the largest value Docker can report) now counts as unreadable. Integers longer than 19 digits are not converted. Docker output nested too deeply to parse is caught. The test token is now `ML1_TEST_TOKEN_DO_NOT_LOG`. Added 7 tests. Reintroduced 9 bugs in scratch copies. Ran the doctor again on the Mac, read-only, without saving a report. |
+| Data and seeds | None. Synthetic values only. |
+| Result | 97 unit tests pass on Python 3.11.15 with none skipped, also from the committed files. All 9 reintroduced bugs were caught. Running the 7 Docker fields with 16 odd values each (112 runs) always finished with exit 0 or 1 and valid JSON. Mac run: unchanged from ML1-002, blocked only by disk (5.8 GiB free against the proposed 20 GiB). Local commit `f4e598b` on `ml1/foundation`, not pushed. Nehal accepted P01 as complete. Deployment readiness stays blocked by storage and is tracked separately. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-004 · Canary generator v0 and registry JSON
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-004 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Week 2 deliverables: generate unique synthetic canaries per user and document, and save them in a registry JSON before any upload. Started while deployment is blocked by storage. |
+| Approach | Added [`generator.py` and `registry.py`](../../ml/apps-audit/canaries/README.md) (Python standard library only). Each canary has a synthetic user, document and canary ID (version 5 UUIDs) and a marker (`ml1canary` plus 32 hex digits from SHA-256), all derived from the seed. Kinds are target, retained and never-planted negative control. The registry is versioned JSON, written once to `shared/ml1/canaries/` (ignored by Git) under a folder lock. It is flushed to disk, published by hard link so it never replaces a file, and checked for collisions against every registry in the folder. `verify` checks a registry and regenerates it from its seed. Added 56 unit tests and reintroduced 20 bugs in scratch copies. |
+| Data and seeds | Synthetic only. Example registry `w2-example`, seed 20261223, 1 target, 1 retained, 1 negative control. It is a fixture, not a measured run, kept locally and not committed. |
+| Result | 56 unit tests pass on Python 3.11.15. All 20 reintroduced bugs were caught. The real command saved `w2-example` with `records_sha256` `22631a4d7fb4c32ed35cde4cd3c2808fbb23b4919ffd1692e352e8911c0dd578`, readable by its owner only and ignored by Git. `verify` reproduced it from the seed. Exit 2 refusals: a second registry from the same seed, overwriting `w2-example`, and saving into `docs/ml1/`. No app was contacted, so there is no pre-deletion hit yet. That needs the Open WebUI pilot. The format is internal, not Contract 6. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-005 · Canary registry corrections after code review
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-005 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Fix two problems an independent review found in ML1-004. `load_plantable` checked only a registry's structure, so a file with the target and negative-control markers swapped (all hashes recomputed) would still give markers for upload. If flushing the folder failed after the registry was published, `create` said "not saved" although the complete file existed. |
+| Approach | `plantable` now also regenerates the registry from its seed and refuses any difference. A folder flush failure after publication keeps the file and exits 4: "published, durability unconfirmed", with an instruction to run `verify` before retrying. Corrected the README claim that markers are always one search token; that depends on each tool's tokenizer. Added 3 tests and reintroduced the 3 fixed bugs in scratch copies. |
+| Data and seeds | Synthetic only (seed 42 in tests). |
+| Result | 59 canary tests and 97 doctor tests pass on Python 3.11.15. All 3 reintroduced bugs were caught. The layout check passes. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
