@@ -37,12 +37,14 @@ Options are `--targets`, `--retained` and `--negative-controls` (1 to 1000 each,
 
 **Rules**
 
-- Kinds: a `target` is planted, then deleted through the app. A `retained` canary is planted and kept, which catches over-deletion. A `negative_control` is reserved but never planted (`plant` is `false`), so any hit means the scan is contaminated. Upload code should take markers only from `load_plantable(path)`. It reads the saved file, refuses a registry that its seed does not reproduce, and never returns negative controls.
+- Kinds: a `target` is planted, then deleted through the app. A `retained` canary is planted and kept. A retained canary missing after a deletion is potential over-deletion that needs investigation, because a scanner failure or an indexing problem can also explain a miss. A `negative_control` is reserved but never planted (`plant` is `false`), so any hit means the scan is contaminated. Upload code should take markers only from `load_plantable(path)`. It reads the saved file, refuses a registry that its seed does not reproduce, and never returns negative controls.
 - Reuse one registry for native deletion, Fides and the bus. Each tool recreates the same baseline from it. Creating a second registry with an identifier or marker that is already in the folder is refused.
 - A registry is never changed or overwritten. Later facts, such as vendor document IDs, belong in separate append-only records.
 - Keep registries outside every folder that will be scanned, otherwise a scan finds its own markers.
 - Markers are private. Commit and log only counts, `canary_id`s and `marker_sha256` values.
 - This is an internal ML 1 format, not Contract 6. Once Contract 6 is agreed, map these fields to it rather than changing this file format.
+- Use a different seed for each independent repeat. A second registry from the same seed collides and is refused.
+- Why it is built this way, the alternatives considered and its known limits are recorded in [research log ML1-006](../../../docs/ml1/research-log.md).
 
 **How canaries are derived**
 
@@ -52,7 +54,7 @@ Canary number `i` of a kind uses the name `ml1-canary-v0/seed=<seed>/<kind>/<i>/
 
 Top level: `format` (`ml1-canary-registry`), `schema_version`, `generator` (`ml1-canary-v0`), `name`, `seed`, `counts`, `created_at` (UTC), `records_sha256` and `records`. Each record has `canary_id`, `kind`, `index`, `synthetic_user_id`, `synthetic_document_id`, `marker`, `marker_sha256` and `plant`. `records_sha256` is the SHA-256 of the records as compact JSON with sorted keys. It excludes `created_at`, so the same seed always gives the same value.
 
-Saving takes a lock on the folder, checks for collisions, writes to a temporary file and flushes it to disk, then links it to its final name, which fails if the name exists. The folder is flushed before the command returns. If only that folder flush fails, the complete file stays published and the command exits 4. The file is readable by its owner only.
+Saving takes a lock on the folder, checks for collisions, writes to a temporary file and flushes it to disk, then links it to its final name, which fails if the name exists. The folder is flushed before the command returns. If only that folder flush fails, the complete file stays published and the command exits 4. The file is readable by its owner only. On macOS the flush does not force the drive's own write cache.
 
 **Tests**
 

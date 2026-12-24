@@ -1,0 +1,71 @@
+# ML 1 · Nehal. Fides 2.86.2 install and MySQL connector compatibility on the development Mac.
+# Research log ML1-008 (method and reasoning); predictions in ML1-007. No canaries, app data or deletion.
+owner: ml1
+run_id: fides-mysql-001
+git_commit: 4cb639fbe8a55677bc39f267d99feb4598661449  # base; the check script was uncommitted at run time, see configuration.script_sha256
+command: >-
+  FIDES__USER__ANALYTICS_OPT_OUT=true ~/.venvs/ml1-fides-2.86.2/bin/python
+  scripts/ml1/fides_mysql_check.py --output experiments/ml1/fides-mysql-001/summary.json
+configuration:
+  date_utc: "2026-12-24T10:20:37Z"
+  script: scripts/ml1/fides_mysql_check.py
+  script_sha256: 9978f2637405ff26dc7a0b6ebde8b21b6eb54b03ec3131b3ec79c4107584cd7d  # version that ran
+  published_script_note: >-
+    The published script was revised after this run. It no longer records two per-case diagnostic
+    fields that are outside the compatibility scope; the complete output of this run is kept privately
+    by the owner. After an independent review it also reports errors as codes, reports cleanup
+    separately and checks ports by binding only (research log ML1-009). Its test cases and expectations
+    are unchanged. fides-mysql-002 is a run of the final published script.
+  fides_environment: ~/.venvs/ml1-fides-2.86.2 (uv venv from uv-managed CPython 3.13.7, outside the repository)
+  install_command: >-
+    uv pip install --no-config --no-python-downloads --python ~/.venvs/ml1-fides-2.86.2/bin/python
+    --cache-dir <temporary folder> "ethyca-fides==2.86.2"
+  mysql_server: temporary instance of /opt/homebrew/bin/mysqld, own data folder, socket, PID file and option file (--defaults-file), 127.0.0.1:13306, X Protocol off, binary log off
+  server_hardening: root given a random password while networking was off; TCP enabled afterwards; probe user ml1_fides_probe@127.0.0.1 with SELECT on an empty database only
+  identity_checks: datadir, socket, server_uuid (against auto.cnf), port, bind_address, then server_uuid over TCP
+  fides_test: get_connector(ConnectionConfig(connection_type=mysql)).test_connection(), which runs "select 1"; fides.api.db.base imported first to register all Fides models
+  analytics: FIDES__USER__ANALYTICS_OPT_OUT=true
+seed: null  # no generated data; passwords are random per run, held in memory only
+versions:
+  ethyca-fides: 2.86.2
+  python: 3.13.7 (arm64, OpenSSL 3.0.16)
+  sqlalchemy: 1.4.27
+  pymysql: 1.1.1
+  cryptography: 46.0.7
+  mysql_server: 9.6.0 (Homebrew 9.6.0_2, arm64)
+  uv: 0.8.13
+  os: macOS 27.0 on Apple M4 (arm64)
+  compiler: Apple clang 21.0.0 (Xcode 27.2)
+  all_packages: freeze.txt
+inputs: []  # no canary registry: compatibility check only
+results:
+  - summary.json  # script output for this run, without two per-case diagnostic fields (see configuration.published_script_note)
+  - freeze.txt    # the 237 installed packages and versions
+measurements:
+  install_seconds: 34.1
+  packages_installed: 237
+  built_from_source: [click-default-group 1.2.2, multidimensional-urlencode 0.0.4, sqlalchemy-citext 1.8.0, pyahocorasick 2.1.0, bitarray-hardbyte 2.3.8, pymongo 4.7.3, sqlalchemy 1.4.27]
+  optional_c_extensions: pymongo built; sqlalchemy built cprocessors only (cresultproxy and cimmutabledict absent, cause not established)
+  uv_pip_check: all 237 packages compatible
+  venv_size_mb: {after_install: 581, after_first_imports: 630}  # du; the 50 MB difference is Python bytecode
+  download_cache_mb: 761  # temporary, removed after the run; it shared blocks with the venv (APFS clones), so removing it freed about 0.2 GiB
+  disk_free_gib: {before_install: 6.12, after_install: 5.35, end_of_session: 5.17}
+  fides_cli: "fides --version -> fides, version 2.86.2 (exit 0)"
+  import_seconds: 15.8  # first import, including bytecode compilation
+  connection_tests:  # expected -> observed from MySQLConnector.test_connection()
+    ssl_mode_default (preferred): succeeded -> succeeded
+    ssl_mode_required: succeeded -> succeeded
+    ssl_mode_disabled: succeeded -> succeeded
+    ssl_mode_empty: succeeded -> succeeded
+    control_wrong_password: ConnectionException -> ConnectionException
+    control_closed_port: ConnectionException -> ConnectionException
+  probe_user_auth_plugin: caching_sha2_password
+  repeat: an earlier identical run at 2026-12-24T10:19:49Z gave the same six outcomes; its output went to the terminal only and is kept locally under shared/ml1/fides/
+  existing_services: the existing mysqld PID was the same before and after both runs; no other server was contacted
+limitations: >-
+  Only the connector layer was tested. No Fides web server, application database, Redis, privacy request or erasure was run.
+  The connection config is built in memory rather than through the Fides API.
+  One MySQL version (9.6.0), with MySQL's default TLS settings, and one machine.
+  The ssl_mode cases show only that each setting is accepted and the connection test succeeds.
+  Encryption (TLS) enforcement was not evaluated, and no security property of Fides or of the connection is claimed.
+  Fides prints its own warnings to stdout, so use --output for a clean JSON file.
