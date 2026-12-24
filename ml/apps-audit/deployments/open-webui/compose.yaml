@@ -1,0 +1,66 @@
+# ML 1 candidate deployment of Open WebUI v0.13.5 (full image) for the deletion audit.
+# Proposed configuration, not a verified pin: pin.yaml is written only after a disposable
+# deployment has been checked. Runbook, sources and limits: README.md in this folder.
+#
+# Local settings come from .env next to this file (ignored by Git; copy .env.example).
+# Never share `docker compose config` output: it prints WEBUI_SECRET_KEY. Use --quiet.
+name: ml1-open-webui
+
+services:
+  open-webui:
+    # Multi-platform index digest, checked on the registry 2026-12-24. Docker picks the native
+    # image: linux/arm64 sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+    # on Apple Silicon, linux/amd64 sha256:ef26f62787fd9b350cf9f9554f20e8d0caf2d0e6f6c351d1558b24c98633986a.
+    image: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+    restart: "no"
+    ports:
+      # Loopback only. The host port may change through ML1_OPEN_WEBUI_PORT; the address may not.
+      - "127.0.0.1:${ML1_OPEN_WEBUI_PORT:-8310}:8080"
+    volumes:
+      # A named volume, not a host folder: Docker fills a new named volume from the image, which
+      # holds the built-in models under /app/backend/data/cache. A host folder would hide them.
+      - data:/app/backend/data
+    environment:
+      # Required. Signs sessions; without it start.sh writes a new key outside the volume.
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?Set WEBUI_SECRET_KEY in .env next to compose.yaml (see .env.example)}
+      # Offline: no Hugging Face model checks or downloads, no version-update check.
+      OFFLINE_MODE: "true"
+      HF_HUB_OFFLINE: "1"
+      ENABLE_VERSION_UPDATE_CHECK: "false"
+      # No model connections yet (the OpenAI connection defaults to api.openai.com).
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "false"
+      # Stores: embedded Chroma (full-image default, set explicitly) and the built-in embedder.
+      VECTOR_DB: "chroma"
+      RAG_EMBEDDING_ENGINE: ""
+      RAG_EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2"
+      # Configuration comes only from this file and .env; admin-panel changes last until restart.
+      ENABLE_PERSISTENT_CONFIG: "false"
+      # Authentication stays on. The first account becomes admin even with signup off.
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "false"
+      DEFAULT_USER_ROLE: "pending"
+      # External integrations off (most are already off by default; stated so a default change cannot turn them on).
+      ENABLE_COMMUNITY_SHARING: "false"
+      ENABLE_WEB_SEARCH: "false"
+      ENABLE_IMAGE_GENERATION: "false"
+      ENABLE_GOOGLE_DRIVE_INTEGRATION: "false"
+      ENABLE_ONEDRIVE_INTEGRATION: "false"
+      ENABLE_OTEL: "false"
+    healthcheck:
+      # The image's own test, with timings that allow for loading the embedder on a CPU.
+      test: ["CMD-SHELL", "curl --silent --fail http://localhost:$${PORT:-8080}/health | jq -ne 'input.status == true' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    stop_grace_period: 30s
+    mem_limit: ${ML1_OPEN_WEBUI_MEM_LIMIT:-3g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data: {}

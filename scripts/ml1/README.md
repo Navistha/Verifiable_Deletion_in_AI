@@ -132,11 +132,14 @@ Observed on the development Mac on 2026-12-24: all six cases matched in both run
 ```sh
 python -m unittest discover -s scripts/ml1 -v
 python -m unittest discover -s ml/apps-audit/canaries -v
+python -m unittest discover -s ml/apps-audit/deployments -v
 python scripts/prepare-layout.py
 ```
 
-Expected: both test steps end with `OK`, and the layout step prints `Checked … work areas. All contain files.` A test step also fails when unittest reports `Ran 0 tests`, because Python 3.11 treats finding no tests as success. The number of tests is not fixed.
+Expected: the three test steps end with `OK`, and the layout step prints `Checked … work areas. All contain files.` A test step also fails when unittest reports `Ran 0 tests`, because Python 3.11 treats finding no tests as success. The number of tests is not fixed.
 
 The workflow can only read the repository (`contents: read`), and the checkout does not keep the access token. It installs nothing beyond Python and starts no databases or containers. It downloads no data and runs no experiments. So it does not run the environment doctor, which checks the machine it runs on, or the Fides check. A new push to a pull request cancels that pull request's older run; runs on `main` are never cancelled. Actions are pinned to full commit SHAs. To update a pin, take the commit of an official `actions/` release and put its version in the trailing comment.
 
-To reproduce locally, run the three commands from the repository root with `python3.11`, and with `python3.13` if installed, in place of `python`.
+The deployment check tests use fake HTTP and Docker answers only.
+
+To reproduce locally, run the four commands from the repository root with `python3.11`, and with `python3.13` if installed, in place of `python`.

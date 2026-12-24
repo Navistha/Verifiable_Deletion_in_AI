@@ -2,7 +2,7 @@
 
 [ML 1 · Nehal](../../docs/ml1/README.md) · [ML work areas](../README.md)
 
-This folder is one Python project: the synthetic [canaries](canaries/README.md) now, and later the deployments and scanners. It has its own environment in `.venv` inside this folder. The team agreed on one environment per ML project folder, with no shared root environment. Git ignores `.venv`.
+This folder is one Python project: the synthetic [canaries](canaries/README.md), the [deployment checks](deployments/open-webui/README.md#checks), and later the scanners. It has its own environment in `.venv` inside this folder. The team agreed on one environment per ML project folder, with no shared root environment. Git ignores `.venv`.
 
 ## Python environment
 
@@ -34,6 +34,7 @@ Without activating, use `ml/apps-audit/.venv/bin/python …` or `uv run --locked
 
 ```sh
 python -m unittest discover -s ml/apps-audit/canaries -v
+python -m unittest discover -s ml/apps-audit/deployments -v
 python ml/apps-audit/canaries/registry.py verify shared/ml1/canaries/<name>.json
 ```
 

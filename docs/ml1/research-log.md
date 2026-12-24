@@ -173,3 +173,37 @@ One entry per real attempt or research-relevant decision, including failed ones.
 | Decision | Keep |
 | Paper use | Methods |
 | Superseded by | |
+
+## ML1-011 · Open WebUI candidate version and deployment design
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-011 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Which Open WebUI version and configuration should ML 1 prepare for the first audited deployment (P02, R01), and where does that version keep user data? The team's records disagree: the Notion plan says v0.12.0, while Java 1's adapter and fixtures assume v0.13.5. The repository holds no agreed pin. |
+| Approach | Read-only, before any deployment. Sources: the GitHub releases API for Open WebUI, Dify and RAGFlow; the ghcr.io registry (image index, `linux/arm64` manifest and image configuration for v0.12.0, v0.13.5, v0.13.5-slim and v0.14.3, read with an anonymous token, nothing pulled); the Open WebUI source at tag v0.13.5 (Dockerfile, `start.sh`, `env.py`, `config.py`, `main.py`, `models/config.py`, `routers/auths.py`, the Chroma client, requirements) and its v0.12.0 to v0.13.5 history; Hugging Face file metadata for the built-in models; Docker Hub tag metadata for Dify and RAGFlow. Compared v0.12.0, v0.13.5 and v0.14.3 on four criteria: consistency with Java 1's adapter, native arm64 image, an immutable digest, and store layout. |
+| Data and seeds | None. No app, image, dataset or model was used. |
+| Result | Documentation-based expectations, not runtime observations. All three versions exist; v0.13.5 was released on 2026-11-25. Its full image index is `sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22`, with a native linux/arm64 image (1.48 GB compressed); v0.12.0 and v0.14.3 also have arm64 images. v0.13.5 keeps everything under `/app/backend/data`: SQLite `webui.db`, embedded Chroma 1.5.9 in `vector_db/` (the same Chroma version in all three), uploaded files in `uploads/`, and built-in models in `cache/`. A migration between v0.12.0 and v0.13.5 stores chat messages in a `chat_message` table, so a deletion scan must cover more than the chat record. The slim image defaults to pgvector, so the full image is needed for Chroma. Startup contacts Hugging Face unless `OFFLINE_MODE` is on. The other apps also have newer releases than both records (Dify 1.21.0, RAGFlow v1.1.0). RAGFlow v0.27.2 has no arm64 image, and v1.0.0 is a rewrite with different stores; those pins stay open. |
+| Assessment | Partly |
+| Decision | Keep. v0.13.5 is the provisional candidate (Nehal, 2026-12-24), prepared as a proposed configuration in [the runbook](../../ml/apps-audit/deployments/open-webui/README.md); it is not yet a verified pin or a team decision. Next: one disposable deployment to observe the real stores, then `pin.yaml`. |
+| Paper use | Methods |
+| Superseded by | |
+
+## ML1-012 · Correction: inventory completeness, snapshot state and published ports
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-012 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Correct three defects in the Open WebUI deployment checks prepared with [ML1-011](#ml1-011--open-webui-candidate-version-and-deployment-design). An independent review on 2026-12-24 at baseline `977f1d0` reproduced all three. (1) The inventory called a snapshot quiesced whenever the app was not confirmed running, even after a Docker error, with more than one matching container, or with an unknown state. (2) An inventory with unreadable files or database errors still counted as successful, so a later deletion analysis could take an unreadable store for one where no data survived. (3) The identity check verified the expected port but ignored any other published port. |
+| Approach | Offline, before any deployment. **Snapshot:** before and after the probe, the inventory asks Docker which containers mount the volume and in which state. Errors, ambiguity and unknown states are passed on as checks. Quiesced requires every writable user to be confirmed `exited` or `created`, with all activity flags false, at both moments, and with unchanged start and finish times. Running, paused and restarting count as live; anything else is unknown. **Completeness:** the probe and the checker derive `complete`, `partial` or `unavailable` from the inventory's own fields, and the checker recomputes rather than trusting the probe. A new `partial` status exits 4. Two silent gaps were also fixed: a file whose header could not be read was skipped, and an empty Chroma collection was reported as unknown (`null`) instead of 0. **Identity:** every host publication on every container port is checked, in the configuration and, while running, in the live bindings; publish-all and host or shared network modes fail. |
+| Data and seeds | None. Synthetic Docker objects and synthetic SQLite files only. No app, image, dataset or model. |
+| Result | Engineering: 120 offline tests pass in the deployments folder; all 35 defects reintroduced into scratch copies were caught, including the three reviewed behaviours. Methods: an inventory now states `observation.absence_claims.supported`. It is true only for a complete inventory of a quiesced snapshot. While it is false, anything the inventory does not show is recorded as not observed, never as absent. Quiesced is verified only as far as Docker's container list shows. The v0.13.5 source says `cache/` can hold tool outputs and user-generated HTML (`main.py:3258-3263`); `cache/` is listed as totals only, so it cannot support file-level deletion claims until it is itemized. Still no runtime observation. ML1-011 stands as written: its result did not depend on the corrected checks. |
+| Assessment | Yes |
+| Decision | Keep. Applies to every later inventory and deletion analysis: partial, unavailable or non-quiesced results are reported as not observed. |
+| Paper use | Methods |
+| Superseded by | |
