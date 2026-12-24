@@ -43,6 +43,8 @@ Options are `--targets`, `--retained` and `--negative-controls` (1 to 1000 each,
 - Keep registries outside every folder that will be scanned, otherwise a scan finds its own markers.
 - Markers are private. Commit and log only counts, `canary_id`s and `marker_sha256` values.
 - This is an internal ML 1 format, not Contract 6. Once Contract 6 is agreed, map these fields to it rather than changing this file format.
+- Use a different seed for each independent repeat. A second registry from the same seed collides and is refused.
+- Why it is built this way, the alternatives considered and its known limits are recorded in [research log ML1-006](../../../docs/ml1/research-log.md).
 
 **How canaries are derived**
 
@@ -52,7 +54,7 @@ Canary number `i` of a kind uses the name `ml1-canary-v0/seed=<seed>/<kind>/<i>/
 
 Top level: `format` (`ml1-canary-registry`), `schema_version`, `generator` (`ml1-canary-v0`), `name`, `seed`, `counts`, `created_at` (UTC), `records_sha256` and `records`. Each record has `canary_id`, `kind`, `index`, `synthetic_user_id`, `synthetic_document_id`, `marker`, `marker_sha256` and `plant`. `records_sha256` is the SHA-256 of the records as compact JSON with sorted keys. It excludes `created_at`, so the same seed always gives the same value.
 
-Saving takes a lock on the folder, checks for collisions, writes to a temporary file and flushes it to disk, then links it to its final name, which fails if the name exists. The folder is flushed before the command returns. If only that folder flush fails, the complete file stays published and the command exits 4. The file is readable by its owner only.
+Saving takes a lock on the folder, checks for collisions, writes to a temporary file and flushes it to disk, then links it to its final name, which fails if the name exists. The folder is flushed before the command returns. If only that folder flush fails, the complete file stays published and the command exits 4. The file is readable by its owner only. On macOS the flush does not force the drive's own write cache.
 
 **Tests**
 

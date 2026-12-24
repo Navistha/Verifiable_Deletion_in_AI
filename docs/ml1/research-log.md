@@ -2,7 +2,7 @@
 
 [ML 1 · Nehal](README.md)
 
-One entry per real attempt, including failed ones. Append only: never edit a past entry's result. To correct one, add a new entry and fill the old entry's `Superseded by`. Fields match the team Research Log in Notion. Entry ids were checked against this file only.
+One entry per real attempt or research-relevant decision, including failed ones. Append only: never edit a past entry's result. To correct one, add a new entry and fill the old entry's `Superseded by`. Fields match the team Research Log in Notion. Entry ids were checked against this file only.
 
 ## ML1-001 · Environment preflight on the development Mac
 
@@ -87,4 +87,21 @@ One entry per real attempt, including failed ones. Append only: never edit a pas
 | Assessment | Yes |
 | Decision | Keep |
 | Paper use | None |
+| Superseded by | |
+
+## ML1-006 · Canary design reasoning and limits (P03 methods record)
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-006 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Record why the P03 canaries ([ML1-004](#ml1-004--canary-generator-v0-and-registry-json), [ML1-005](#ml1-005--canary-registry-corrections-after-code-review)) are built the way they are, so the method can be described and checked later. The canaries are the measuring instrument for RQ1 (after an app's native delete, in which stores does a planted canary persist?) and are reused for the native, Fides and bus arms. Written on 2026-12-24 from the design notes kept during P03 on 2026-12-23. It adds reasoning only: no new observation, and ML1-004 and ML1-005 stand as written. |
+| Approach | Criteria, from the [canaries guide](../../ml/apps-audit/canaries/README.md) and the [ML guide](../../ml/README.md): the same IDs reproducible from a seed, collisions rejected, one registry reused by every tool so each recreates the same baseline, the registry saved before any upload and outside scanned folders, no real identifiers. **Derivation.** Three alternatives were rejected. Random UUID4 values cannot be regenerated from the seed. Python's `random.Random(seed)` does not guarantee the same output across Python versions. Deriving canaries per run gives each tool different canaries, which contradicts the guide. Selected: every value is derived from a versioned name (`ml1-canary-v0/seed=<seed>/<kind>/<i>/<part>`) through UUID5 and SHA-256. That is fully specified, identical on any machine and Python version, and canary `i` does not depend on how many are requested. **Storage.** An append-only JSONL log (an early schema draft) and SQLite were considered. Selected: one write-once JSON file per seeded set, published by hard link so it is never overwritten. Later facts, such as vendor document IDs, go to separate append-only records. **Controls.** A target is planted and then deleted. A retained canary is planted and kept; a miss means over-deletion. A negative control is never planted; any hit means the scan or environment is contaminated. Hypothesis: none. This is an instrument, not an experiment. |
+| Data and seeds | Synthetic only, no dataset. Seeds 0 to 2^63 − 1 and 1 to 1000 canaries per kind. The only registry so far is the fixture `w2-example` (seed 20261223, one canary per kind) from ML1-004. |
+| Result | No experiment was run. The 59 unit tests and 23 reintroduced bugs in ML1-004 and ML1-005 test the implementation, not RQ1. Trade-offs: a registry is a reusable set, not a run record, so run IDs, embedder, chunk token length, planted surfaces and vendor IDs are deferred to P05. Independent repeats need different seeds, because a second registry from the same seed is refused in the same folder. Anyone with the seed can regenerate its markers; this was judged acceptable for synthetic data, while registry files stay private. Limitations: whether a tool keeps a marker as one token depends on its tokenizer (corrected in ML1-005), to be checked per app in P05. On macOS, `fsync` does not force the drive's own write cache (no `F_FULLFSYNC`), so "saved before upload" is as strong as the operating system's flush; accepted for research fixtures. The code needs macOS or Linux and a filesystem with hard links, and otherwise refuses to save (exit 3). Open: a pre-deletion hit in each app (P05); the mapping to Contract 6 once it is agreed; whether canaries must link to dataset owners (owner-tagging scheme pending from ML 2); whether a real run's seed may be committed, since the seed reveals its markers. Reproduce: the commands in the canaries guide. |
+| Assessment | Partly |
+| Decision | Keep |
+| Paper use | Methods |
 | Superseded by | |

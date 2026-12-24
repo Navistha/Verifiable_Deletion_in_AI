@@ -37,6 +37,8 @@ python3.11 scripts/ml1/doctor.py --output "shared/ml1/preflight/$(date -u +%Y%m%
 
 `--timeout` accepts more than 0 and up to 3600 seconds per command. `--output` never replaces an existing file, even when two runs save to the same name at once: the report is written to a temporary file and then linked into place, so exactly one run saves it. The folder must be on a filesystem that supports hard links, such as the Mac's internal disk.
 
+Known limits: the disk check measures the repository's volume, not the Docker Desktop disk-image limit. The port check cannot see listeners inside other network namespaces. RAM is the installed total, not free memory.
+
 Reports never copy command output. Errors become fixed codes such as `daemon_unavailable` with `error_kind: socket_missing`. Versions and names are kept only if they match a strict pattern. The home folder appears as `~`, and `DOCKER_HOST` is recorded only as set or not set. The hostname and Docker IDs are not collected. To see a full error message, run the failing command yourself, e.g. `docker info`.
 
 Tests use fixtures for the machine, plus a few real local processes, threads, temporary folders and loopback sockets. They need no Docker or network:
@@ -45,7 +47,7 @@ Tests use fixtures for the machine, plus a few real local processes, threads, te
 python3.11 -m unittest discover -s scripts/ml1 -v
 ```
 
-Observed on the development Mac: [research log ML1-001 and ML1-002](../../docs/ml1/research-log.md). On 2026-12-23 every check passed except disk, so the result was `blocked`.
+Observed on the development Mac: [research log ML1-001 to ML1-003](../../docs/ml1/research-log.md). On 2026-12-23 every check passed except disk, so the result was `blocked`.
 
 ## App seeding (planned)
 
