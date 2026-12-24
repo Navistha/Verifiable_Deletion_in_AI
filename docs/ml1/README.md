@@ -23,11 +23,15 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 | Large artifact | Store the frozen embedding cache under `shared/ml1/` outside Git. Put its version and checksum in [your registry](../../registry/ml1/). |
 | Figure | Save the plot and update [your figure index](../../paper/figures/ml1/index.csv). An example is canary survival by app. |
 | Citation | Add the reference to [your BibTeX file](../../paper/refs/ml1.bib) and the check to [your provenance file](../../paper/provenance/ml1.csv). |
-| Work record | Update [hours.csv](hours.csv) weekly. At each [checkpoint](../checkpoints/), supply the `ml1` row with evidence and blockers. |
+| Work record | Update [hours.csv](hours.csv) weekly. Append each attempt, including failures, to the [research log](research-log.md). At each [checkpoint](../checkpoints/), supply the `ml1` row with evidence and blockers. |
 
 [All roles](../../README.md) · [Documentation rules](../../DOCUMENTATION.md) · [Workflow](../architecture/README.md)
 
 
 ## First steps
+
+Check the machine first with `python3.11 scripts/ml1/doctor.py` from the root. Expect `Overall: ready` before deploying anything. Once a deployment's ports are agreed, add them with `--require-ports` so a busy port blocks the result. See [the scripts guide](../../scripts/ml1/README.md) for what each check means.
+
+Before uploading anything to an app, save the synthetic canaries with `python3.11 ml/apps-audit/canaries/registry.py create --seed <number> --name <name>`. Reuse that one registry for every tool. See [the canaries guide](../../ml/apps-audit/canaries/README.md).
 
 Open the deployment template in [Open WebUI](../../ml/apps-audit/deployments/open-webui/pin.yaml.example), [Dify](../../ml/apps-audit/deployments/dify/pin.yaml.example) or [RAGFlow](../../ml/apps-audit/deployments/ragflow/pin.yaml.example). Copy it to `pin.yaml`. Record the actual image digest and store inventory before sharing it with the adapter and handler owners.

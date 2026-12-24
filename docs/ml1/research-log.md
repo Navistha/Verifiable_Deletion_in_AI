@@ -1,0 +1,90 @@
+# ML 1 research log
+
+[ML 1 · Nehal](README.md)
+
+One entry per real attempt, including failed ones. Append only: never edit a past entry's result. To correct one, add a new entry and fill the old entry's `Superseded by`. Fields match the team Research Log in Notion. Entry ids were checked against this file only.
+
+## ML1-001 · Environment preflight on the development Mac
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-001 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Is the development Mac ready to run ML 1 app deployments in Docker? Tell a missing tool apart from a stopped daemon. Covers the macOS side of the week 1 "Docker and WSL2 setup" task. |
+| Approach | Added the read-only [`scripts/ml1/doctor.py`](../../scripts/ml1/README.md) (Python standard library only, 51 unit tests). Ran `python3.11 scripts/ml1/doctor.py` on branch `ml1/foundation` at `7ec54f7` with the doctor not yet committed. Two further real runs checked the failure paths: `DOCKER_HOST` pointed at a missing socket, and `PATH` without Docker or Python 3.11. |
+| Data and seeds | None. No app, image, dataset or model was used. |
+| Result | macOS 27.0 on arm64 (Apple M4, native, not translated). Python 3.11.15 arm64. Docker CLI 29.3.1, context `desktop-linux`. Docker Desktop daemon 29.3.1, Linux VM aarch64, 10 CPUs, 7.7 GiB. Compose 5.1.0. Ports 8300–8399 all free on 127.0.0.1. Disk 5.0 GiB free of 228.3 GiB. That fails the proposed 20 GiB reserve, so the overall result is **blocked**. Earlier the same day the daemon socket was absent, so Docker Desktop must be running before any deployment. The failure runs reported `daemon_unavailable`, then `command_missing` with dependent checks `skipped`, as designed. WSL2 does not apply on macOS. The JSON report is kept locally under `shared/ml1/preflight/` and is not committed. |
+| Assessment | Partly |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-002 · Preflight corrections after code review
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-002 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Fix the doctor problems found by an independent review of ML1-001. Credentials in command errors could reach a report. Non-finite numbers were accepted. Saving a report had a check-then-replace race. Busy ports could not block readiness. |
+| Approach | Reports now hold only fixed codes and pattern-checked values, never command output. Numbers must be finite, and `--timeout` is capped at 3600 s. Reports are saved through a temporary file and a hard link, which never replaces an existing file. Added `--require-ports`, whose busy ports fail. Reports installed RAM next to Docker's memory. 90 unit tests pass on Python 3.11.15, 39 of them new. Also checked by putting 18 bugs (17 from the review, 1 found while reading the diff) back into scratch copies, and by real-process runs: synthetic credentials in `DOCKER_HOST`, `nan`/`inf` arguments, 8 processes saving one file at once, a read-only folder, and a real listener on a required port. Then reran the preflight on the Mac with branch `ml1/foundation` at `7ec54f7`, the doctor still uncommitted. |
+| Data and seeds | None. Synthetic credential strings only; no app, image, dataset or model. |
+| Result | All 18 reintroduced bugs were caught by the tests. Reading the diff also found that an `--output` path inside a folder the user may not enter crashed with a traceback; it now exits 2. No synthetic secret appeared in any output. Non-finite or out-of-range numbers exit 2. Exactly 1 of 8 racing processes saved, the other 7 exited 2, and no temporary file was left. Saving into a read-only folder exits 3 and leaves no file. A busy port warns in the exploratory scan and fails when required. Mac rerun: unchanged from ML1-001 apart from new fields: 16.0 GiB installed RAM, 7.7 GiB for containers in the Docker Desktop VM, disk 5.0 then 5.8 GiB free across two reruns, overall **blocked**. The ML1-001 report was kept unchanged; the new report is local only, under `shared/ml1/preflight/`. |
+| Assessment | Partly |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-003 · Final preflight corrections and P01 acceptance
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-003 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Close the last two review items on the doctor. A Docker memory value of about 2e317 bytes or more crashed it with OverflowError. A synthetic test token was shaped like a real GitHub token. |
+| Approach | Memory above 2^63 − 1 bytes (the largest value Docker can report) now counts as unreadable. Integers longer than 19 digits are not converted. Docker output nested too deeply to parse is caught. The test token is now `ML1_TEST_TOKEN_DO_NOT_LOG`. Added 7 tests. Reintroduced 9 bugs in scratch copies. Ran the doctor again on the Mac, read-only, without saving a report. |
+| Data and seeds | None. Synthetic values only. |
+| Result | 97 unit tests pass on Python 3.11.15 with none skipped, also from the committed files. All 9 reintroduced bugs were caught. Running the 7 Docker fields with 16 odd values each (112 runs) always finished with exit 0 or 1 and valid JSON. Mac run: unchanged from ML1-002, blocked only by disk (5.8 GiB free against the proposed 20 GiB). Local commit `f4e598b` on `ml1/foundation`, not pushed. Nehal accepted P01 as complete. Deployment readiness stays blocked by storage and is tracked separately. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-004 · Canary generator v0 and registry JSON
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-004 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Week 2 deliverables: generate unique synthetic canaries per user and document, and save them in a registry JSON before any upload. Started while deployment is blocked by storage. |
+| Approach | Added [`generator.py` and `registry.py`](../../ml/apps-audit/canaries/README.md) (Python standard library only). Each canary has a synthetic user, document and canary ID (version 5 UUIDs) and a marker (`ml1canary` plus 32 hex digits from SHA-256), all derived from the seed. Kinds are target, retained and never-planted negative control. The registry is versioned JSON, written once to `shared/ml1/canaries/` (ignored by Git) under a folder lock. It is flushed to disk, published by hard link so it never replaces a file, and checked for collisions against every registry in the folder. `verify` checks a registry and regenerates it from its seed. Added 56 unit tests and reintroduced 20 bugs in scratch copies. |
+| Data and seeds | Synthetic only. Example registry `w2-example`, seed 20261223, 1 target, 1 retained, 1 negative control. It is a fixture, not a measured run, kept locally and not committed. |
+| Result | 56 unit tests pass on Python 3.11.15. All 20 reintroduced bugs were caught. The real command saved `w2-example` with `records_sha256` `22631a4d7fb4c32ed35cde4cd3c2808fbb23b4919ffd1692e352e8911c0dd578`, readable by its owner only and ignored by Git. `verify` reproduced it from the seed. Exit 2 refusals: a second registry from the same seed, overwriting `w2-example`, and saving into `docs/ml1/`. No app was contacted, so there is no pre-deletion hit yet. That needs the Open WebUI pilot. The format is internal, not Contract 6. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
+
+## ML1-005 · Canary registry corrections after code review
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-005 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-23 |
+| Week | 2 |
+| Question or goal | Fix two problems an independent review found in ML1-004. `load_plantable` checked only a registry's structure, so a file with the target and negative-control markers swapped (all hashes recomputed) would still give markers for upload. If flushing the folder failed after the registry was published, `create` said "not saved" although the complete file existed. |
+| Approach | `plantable` now also regenerates the registry from its seed and refuses any difference. A folder flush failure after publication keeps the file and exits 4: "published, durability unconfirmed", with an instruction to run `verify` before retrying. Corrected the README claim that markers are always one search token; that depends on each tool's tokenizer. Added 3 tests and reintroduced the 3 fixed bugs in scratch copies. |
+| Data and seeds | Synthetic only (seed 42 in tests). |
+| Result | 59 canary tests and 97 doctor tests pass on Python 3.11.15. All 3 reintroduced bugs were caught. The layout check passes. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | None |
+| Superseded by | |
