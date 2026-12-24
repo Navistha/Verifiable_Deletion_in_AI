@@ -124,3 +124,19 @@ python3.11 -m unittest scripts/ml1/test_fides_mysql_check.py -v
 ```
 
 Observed on the development Mac on 2026-12-24: all six cases matched in both runs (exit 0). [`fides-mysql-002`](../../experiments/ml1/fides-mysql-002/run.yaml) used the current script; [`fides-mysql-001`](../../experiments/ml1/fides-mysql-001/run.yaml) used an earlier version. See [research log ML1-007 to ML1-009](../../docs/ml1/research-log.md). Limits: only the connector layer was tested, with no Fides server, PostgreSQL, Redis, privacy request or erasure. One MySQL version (9.6.0) with its default TLS settings, on one machine.
+
+## Automated checks (CI)
+
+[`ci-ml1.yml`](../../.github/workflows/ci-ml1.yml) runs on GitHub's standard Ubuntu runner (`ubuntu-24.04`), once with Python 3.11 and once with Python 3.13. It starts for pull requests and pushes to `main` that change ML 1's scripts, `ml/apps-audit`, `ml/early-ml`, ML 1's docs, experiments, registry or paper files, the layout script or the workflow itself. It can also be started by hand from the Actions tab. Each run does:
+
+```sh
+python -m unittest discover -s scripts/ml1 -v
+python -m unittest discover -s ml/apps-audit/canaries -v
+python scripts/prepare-layout.py
+```
+
+Expected: both test steps end with `OK`, and the layout step prints `Checked … work areas. All contain files.` A test step also fails when unittest reports `Ran 0 tests`, because Python 3.11 treats finding no tests as success. The number of tests is not fixed.
+
+The workflow can only read the repository (`contents: read`), and the checkout does not keep the access token. It installs nothing beyond Python and starts no databases or containers. It downloads no data and runs no experiments. So it does not run the environment doctor, which checks the machine it runs on, or the Fides check. A new push to a pull request cancels that pull request's older run; runs on `main` are never cancelled. Actions are pinned to full commit SHAs. To update a pin, take the commit of an official `actions/` release and put its version in the trailing comment.
+
+To reproduce locally, run the three commands from the repository root with `python3.11`, and with `python3.13` if installed, in place of `python`.

@@ -1,0 +1,99 @@
+# CI for ml1's code. Owner: ml1.
+# Runs ML1's unit tests and the repository layout check on Python 3.11 and 3.13 for pull
+# requests and pushes to main that touch an ML1 area, and on demand. It needs only the Python
+# standard library: it installs nothing, starts no services or containers, downloads no data
+# and runs no experiments. The environment doctor is not run here, because it checks the
+# machine it runs on, not the code.
+name: ci-ml1
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/ci-ml1.yml"
+      - "scripts/ml1/**"
+      - "scripts/prepare-layout.py"
+      - "ml/apps-audit/**"
+      - "ml/early-ml/**"
+      - "docs/ml1/**"
+      - "experiments/ml1/**"
+      - "registry/ml1/**"
+      - "paper/figures/ml1/**"
+      - "paper/build/**"
+      - "paper/refs/ml1.bib"
+      - "paper/provenance/ml1.csv"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/ci-ml1.yml"
+      - "scripts/ml1/**"
+      - "scripts/prepare-layout.py"
+      - "ml/apps-audit/**"
+      - "ml/early-ml/**"
+      - "docs/ml1/**"
+      - "experiments/ml1/**"
+      - "registry/ml1/**"
+      - "paper/figures/ml1/**"
+      - "paper/build/**"
+      - "paper/refs/ml1.bib"
+      - "paper/provenance/ml1.csv"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels that pull request's older run. Runs on main are never
+# cancelled, so every main commit keeps its own result.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash # bash -eo pipefail: a failing test command fails the step even when piped to tee
+
+jobs:
+  test:
+    name: tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.13"]
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Show Python version
+        run: python --version
+
+      # Python 3.11 exits 0 when discovery finds no tests, so each test step also requires
+      # unittest's "Ran N tests" line with N of at least 1. The count itself is not fixed.
+      - name: ML1 script tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s scripts/ml1 -v 2>&1 | tee "$RUNNER_TEMP/ml1-scripts.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-scripts.log"; then
+            echo "::error::No tests ran in scripts/ml1"
+            exit 1
+          fi
+
+      - name: Canary tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s ml/apps-audit/canaries -v 2>&1 | tee "$RUNNER_TEMP/ml1-canaries.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-canaries.log"; then
+            echo "::error::No tests ran in ml/apps-audit/canaries"
+            exit 1
+          fi
+
+      - name: Repository layout
+        timeout-minutes: 2
+        run: python scripts/prepare-layout.py

@@ -12,6 +12,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 - [Early transfers](../../ml/early-ml/HANDOVER.md)
 - [Java inputs](../java1/three-apps-and-fides.md)
 - [Fides compatibility check](../../scripts/ml1/README.md#fides-compatibility-check)
+- [Automated checks (CI)](../../scripts/ml1/README.md#automated-checks-ci)
 - [Paper assembly](../../paper/build/README.md)
 - [Reproduction](../../scripts/clean-clone/README.md)
 
