@@ -1,0 +1,65 @@
+# ML 1 · Nehal. Fides 2.86.2 MySQL connector compatibility, rerun with the final published script.
+# Research log ML1-009 (review corrections and this rerun); first run in ../fides-mysql-001 (ML1-008).
+# Connector compatibility only. No canaries, app data, deletion or erasure.
+owner: ml1
+run_id: fides-mysql-002
+git_commit: b1632837a203af82000ff97eeeb40e03738cb2ba  # base; the script was uncommitted at run time and is identified by script_sha256
+command: >-
+  FIDES__USER__ANALYTICS_OPT_OUT=true ~/.venvs/ml1-fides-2.86.2/bin/python
+  scripts/ml1/fides_mysql_check.py --output experiments/ml1/fides-mysql-002/summary.json
+configuration:
+  date_utc: "2026-12-24T11:18:15Z"
+  script: scripts/ml1/fides_mysql_check.py
+  script_sha256: 0330afce04666ddf72a5eb26e76a8321ab1640ebdde746cf10f6e15ae0945efa  # the final published version
+  summary_schema_version: 2
+  fides_environment: >-
+    ~/.venvs/ml1-fides-2.86.2, the same isolated uv venv as fides-mysql-001. Its package list
+    (uv pip freeze) was identical to ../fides-mysql-001/freeze.txt immediately before this run.
+  mysql_server: >-
+    fresh temporary instance of /opt/homebrew/bin/mysqld with its own data folder, socket, PID file and
+    option file (--defaults-file), 127.0.0.1:13306, X Protocol and binary log off
+  server_hardening: >-
+    root given a random password while networking was off; TCP enabled afterwards; probe user
+    ml1_fides_probe@127.0.0.1 with SELECT on an empty database only
+  identity_checks: datadir, socket, server_uuid (against auto.cnf), port, bind_address, then server_uuid over TCP
+  port_checks: bind-only on 127.0.0.1 and 0.0.0.0 for 13306 and 13307 before start; 13307 rechecked the same way before the Fides calls
+  fides_test: >-
+    get_connector(ConnectionConfig(connection_type=mysql)).test_connection(), which runs "select 1";
+    fides.api.db.base imported first to register all Fides models
+  analytics: FIDES__USER__ANALYTICS_OPT_OUT=true
+seed: null  # no generated data; passwords are random per run, held in memory only
+versions:
+  ethyca-fides: 2.86.2
+  python: 3.13.7 (arm64)
+  sqlalchemy: 1.4.27
+  pymysql: 1.1.1
+  cryptography: 46.0.7
+  mysql_server: 9.6.0 (Homebrew, arm64)
+  os: macOS 27.0 on Apple M4 (arm64)
+  all_packages: ../fides-mysql-001/freeze.txt  # unchanged since that run
+inputs: []  # no canary registry: compatibility check only
+results:
+  - summary.json  # complete script output for this run
+measurements:
+  exit_status: 0
+  result: passed
+  elapsed_seconds: 10.5  # wall clock for the whole script, including server setup and cleanup
+  connection_tests:  # expected -> observed from MySQLConnector.test_connection()
+    ssl_mode_default (preferred): succeeded -> succeeded
+    ssl_mode_required: succeeded -> succeeded
+    ssl_mode_disabled: succeeded -> succeeded
+    ssl_mode_empty: succeeded -> succeeded
+    control_wrong_password: ConnectionException -> ConnectionException
+    control_closed_port: ConnectionException -> ConnectionException
+  probe_user_auth_plugin: caching_sha2_password
+  cleanup: server confirmed stopped; temporary folder removed after the marker check
+  output: standard output was the JSON summary alone; standard error was empty
+  existing_services: the existing mysqld PID and the number of PostgreSQL processes were the same before and after; no other server was contacted
+  compared_with_fides-mysql-001: same six outcomes and the same authentication plugin
+limitations: >-
+  Only the connector layer was tested. No Fides web server, application database, Redis, privacy request or erasure was run.
+  The connection config is built in memory rather than through the Fides API.
+  One MySQL version (9.6.0), with MySQL's default TLS settings, and one machine.
+  The ssl_mode cases show only that each setting is accepted and the connection test succeeds.
+  Encryption (TLS) enforcement was not evaluated, and no security property of Fides or of the connection is claimed.
+  Fides' own log output is discarded during the Fides calls, so its warnings are not recorded here.

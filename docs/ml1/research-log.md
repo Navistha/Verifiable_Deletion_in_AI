@@ -2,7 +2,7 @@
 
 [ML 1 · Nehal](README.md)
 
-One entry per real attempt or research-relevant decision, including failed ones. Append only: never edit a past entry's result. To correct one, add a new entry and fill the old entry's `Superseded by`. Fields match the team Research Log in Notion. Entry ids were checked against this file only.
+One entry per real attempt or research-relevant decision, including failed ones. Append only: never edit a past entry's result. To correct one, add a new entry and fill the old entry's `Superseded by`. Fields match the team Research Log in Notion. Entry ids ML1-001 to ML1-006 were checked against this file only when they were written. On 2026-12-24, ML1-006 to ML1-010 were also checked against every local and remote branch and the Git history, and later ids are checked the same way. Notion ids are not checked here.
 
 ## ML1-001 · Environment preflight on the development Mac
 
@@ -102,6 +102,74 @@ One entry per real attempt or research-relevant decision, including failed ones.
 | Data and seeds | Synthetic only, no dataset. Seeds 0 to 2^63 − 1 and 1 to 1000 canaries per kind. The only registry so far is the fixture `w2-example` (seed 20261223, one canary per kind) from ML1-004. |
 | Result | No experiment was run. The 59 unit tests and 23 reintroduced bugs in ML1-004 and ML1-005 test the implementation, not RQ1. Trade-offs: a registry is a reusable set, not a run record, so run IDs, embedder, chunk token length, planted surfaces and vendor IDs are deferred to P05. Independent repeats need different seeds, because a second registry from the same seed is refused in the same folder. Anyone with the seed can regenerate its markers; this was judged acceptable for synthetic data, while registry files stay private. Limitations: whether a tool keeps a marker as one token depends on its tokenizer (corrected in ML1-005), to be checked per app in P05. On macOS, `fsync` does not force the drive's own write cache (no `F_FULLFSYNC`), so "saved before upload" is as strong as the operating system's flush; accepted for research fixtures. The code needs macOS or Linux and a filesystem with hard links, and otherwise refuses to save (exit 3). Open: a pre-deletion hit in each app (P05); the mapping to Contract 6 once it is agreed; whether canaries must link to dataset owners (owner-tagging scheme pending from ML 2); whether a real run's seed may be committed, since the seed reveals its markers. Reproduce: the commands in the canaries guide. |
 | Assessment | Partly |
+| Decision | Keep |
+| Paper use | Methods |
+| Superseded by | ML1-010 (retained-canary wording only) |
+
+## ML1-007 · Fides 2.86.2 compatibility investigation
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-007 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Week 2 task: can `ethyca-fides` 2.86.2 run in its own Python 3.13 or Docker environment on the development Mac, and can it connect to MySQL? Decide the simplest free setup before installing anything. Supports the Fides comparison arm (R12), whose study Java 1 owns. Written after the measured run in [ML1-008](#ml1-008--fides-2862-install-and-mysql-connection-test), from notes kept the same afternoon. |
+| Approach | Read-only, documentation and metadata only. Sources: the PyPI JSON for the release; `uv pip compile --no-build` for Python 3.13 on macOS arm64, which lists packages without a usable wheel; the source file lists of those packages, read in memory and checked for C code; the Fides source at tag `2.86.2` via the GitHub API (MySQL connector, Dockerfile, Compose files); Docker Hub tag metadata. Nothing was installed, pulled or started. Two setups were compared. The official image `ethyca/fides:2.86.2` has an arm64 build (592 MB compressed), but a full stack with PostgreSQL, Redis and MySQL is about 950 MB compressed and needs Docker Desktop running. An isolated virtual environment built from the existing uv-managed Python 3.13.7 needs no Docker. Criteria: free, isolated from any shared environment, within the 5.6–6.2 GiB of free disk, and enough to test the connector. Selected: the virtual environment. Docker was rejected for now because of disk space, and because running the full server belongs to the Java 1 comparison. For a real connection, a temporary server from the existing Homebrew MySQL binary (no download) was preferred over Docker `mysql:8.4` (226 MB compressed). |
+| Data and seeds | None. |
+| Result | Predictions, documentation-based: 2.86.2 was the latest release (2026-06-01), Apache-2.0, requiring Python 3.13 or newer, with 114 mostly exact pins. 229 packages have wheels for this Mac. 7 are source-only: 2 need a C compiler (`pyahocorasick` 2.1.0, `bitarray-hardbyte` 2.3.8), 2 have optional C extensions (`sqlalchemy` 1.4.27, `pymongo` 4.7.3) and 3 are pure Python. Estimated about 168 MB to download and about 571 MB unpacked before builds. MySQL support: `ConnectionType.mysql` and `MySQLConnector`, which builds a `mysql+pymysql` URI. `pymysql` 1.1.1 is a hard dependency. SSL modes are `required`, `preferred` and `disabled`. The connection test runs `select 1`. The Fides server also needs PostgreSQL and Redis. Fides' own MySQL test Compose file forces an `amd64` MySQL image, which would be emulated on Apple silicon. Method lesson: uv's default macOS target first hid `scylla-driver`'s macOS 14 wheel; resolving against the local interpreter's tags fixed that. Assumptions handed to ML1-008: both compiler builds succeed with Apple clang, and the connector can be tested with an in-memory connection config. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | Methods |
+| Superseded by | |
+
+## ML1-008 · Fides 2.86.2 install and MySQL connection test
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-008 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Test the predictions in [ML1-007](#ml1-007--fides-2862-compatibility-investigation) by installing exactly 2.86.2 in an isolated environment, then running Fides' own MySQL connection test against a disposable local MySQL server. Hypotheses: the install works on macOS arm64 with Python 3.13 if the two compiler builds succeed, and `test_connection` succeeds against MySQL 9.6 with its default `caching_sha2_password` login. Supports the Fides comparison arm (R12). |
+| Approach | Install: `uv venv` from uv-managed CPython 3.13.7 at `~/.venvs/ml1-fides-2.86.2`, outside the repository, then `uv pip install "ethyca-fides==2.86.2"` with a temporary download cache, under a disk guard that would stop it below 2.5 GiB free. Checks: `uv pip check`, `fides --version` with analytics opted out, imports, and that `get_connector` returns `MySQLConnector`. Connection: [`scripts/ml1/fides_mysql_check.py`](../../scripts/ml1/README.md#fides-compatibility-check) starts a temporary `mysqld` from `/opt/homebrew/bin/mysqld`. It has its own data folder, socket, PID file and option file, and listens only on 127.0.0.1:13306. Root gets a random password while networking is off, TCP is enabled afterwards, and a probe user gets `SELECT` on an empty database. The server's identity (data folder, socket, UUID, port, bind address, and the UUID again over TCP) is checked before Fides runs `test_connection()`. Cases: four `ssl_mode` settings (unset, `required`, `disabled`, empty) that should succeed, and two controls that must fail (wrong password, closed port). The script then stops only its own server and deletes only its own marked folder. Its 26 unit tests and 6 of 6 reintroduced bugs caught are implementation evidence, not research results. Run record: [`fides-mysql-001`](../../experiments/ml1/fides-mysql-001/run.yaml). |
+| Data and seeds | No data. Synthetic users, an empty database, random passwords held in memory only. No canaries, app data, deletion or erasure. |
+| Result | Install: 34.1 s, 237 packages. ML1-007 predicted 236; the extra one is `greenlet`, which the probe had left out along with SQLAlchemy's own requirements. All 7 source packages built, including both that need a compiler. `pymongo`'s C extension built. SQLAlchemy built only `cprocessors`; `cresultproxy` and `cimmutabledict` are missing, cause not established, so those parts fall back to pure Python. `uv pip check` passed. Size: 581 MB after install against about 571 MB predicted, and 630 MB after the first imports added bytecode. Free disk went from 6.12 to 5.35 GiB during install and was 5.17 GiB at the end. `fides --version` printed 2.86.2. Failure and correction: building a `ConnectionConfig` outside the server first raised `InvalidRequestError` ("failed to locate a name 'systemmanager'"). Root cause: SQLAlchemy needs every Fides model registered, and the Fides worker does this by importing `fides.api.db.base`, so the script imports it first. Connection: all six cases matched expectations, and an earlier identical run gave the same results. `test_connection` succeeded with `ssl_mode` unset, `required`, `disabled` and empty. The two controls raised `ConnectionException` ("Operational Error connecting to mysql db."). The probe user authenticated with `caching_sha2_password`. These cases show only that each setting is accepted and the connection test succeeds. Encryption enforcement was not evaluated, and no security property is claimed. Two per-case diagnostic fields outside this scope are left out of the public run output; see the run record. The existing MySQL server's PID was the same before and after, and no other server was contacted. Limitations: only the connector layer was tested, with no Fides server, application database, Redis, privacy request or erasure. The connection config was built in memory, not through the Fides API. One MySQL version (9.6.0) with its default TLS settings, and one machine. Fides writes its own warnings to stdout. Open: the full server path with PostgreSQL and Redis for the comparison; which MySQL version the audited apps use. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | Methods |
+| Superseded by | |
+
+## ML1-009 · Fides check: review corrections and rerun (fides-mysql-002)
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-009 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Fix three defects that an independent review of the P04 changes found in `fides_mysql_check.py`, then rerun the final script so the public run record matches the published code. Nehal reported that the review also ran the 182 tests and the layout check on Linux with Python 3.12.16, and both passed. The defects: (1) the handler for unexpected errors printed the raw exception text to standard error before the credential check; (2) a refused cleanup could still end with exit 0 and "passed"; (3) the port check connected to an existing listener before refusing the port. The scope stays connector compatibility ([ML1-008](#ml1-008--fides-2862-install-and-mysql-connection-test)). |
+| Approach | (1) Errors are now fixed codes, or exception type names with the stage that failed, never messages. Fides' connector errors are recorded by type only. While Fides runs, its own log output, which includes local file paths, is discarded at the Python and the file-descriptor level, so standard output holds only the JSON summary. A final check withholds all output that contains a password, the temporary folder's path or the home folder's path (exit 5). (2) The summary has separate `connection` and `cleanup` sections. The temporary folder is removed only after the server is confirmed stopped (its process has exited and its socket accepts nothing) and the marker check passes. Filesystem errors are reported by error name. Any cleanup failure gives exit 4 and the result `cleanup_failed`. `--keep` still keeps a stopped server's folder. (3) Port checks only bind a fresh socket on 127.0.0.1 and on all addresses, and never connect. The closed-port control is checked the same way again just before Fides runs. Holding the control port bound but not listening was tried with local sockets and rejected: on macOS, connections to such a port time out instead of being refused, which would change the control. Summary schema version 2. Tests: 47 standard-library tests, 21 of them new. They check synthetic credentials and private paths on standard output, standard error and the saved JSON, and that a listener receives no connection from the port check. 18 of 18 reintroduced bugs were caught (14 new, 4 repeated from ML1-008). These are implementation evidence, not research results. Rerun: [`fides-mysql-002`](../../experiments/ml1/fides-mysql-002/run.yaml) with the final script (SHA-256 `0330afce…5efa`), the same safeguards and the same isolated environment as fides-mysql-001. Its package list was identical to that run's. |
+| Data and seeds | No data. Synthetic users, an empty database, random passwords held in memory only. No canaries, app data, deletion or erasure. |
+| Result | Exit 0 in 10.5 s. All six cases matched, as in fides-mysql-001: `test_connection()` succeeded with `ssl_mode` unset, `required`, `disabled` and empty, and the wrong-password and closed-port controls raised `ConnectionException`. The probe user authenticated with `caching_sha2_password`, and every identity check matched. The server was confirmed stopped, and its folder was removed. Standard output was the JSON alone, and standard error was empty. The existing MySQL server's PID and the number of PostgreSQL processes were unchanged. Limitations as in ML1-008: only the connector layer; one MySQL version (9.6.0) with its default TLS settings, on one machine; encryption enforcement was not evaluated, and no security property is claimed. Fides' warnings are no longer recorded. Open: the full Fides server with PostgreSQL and Redis for the comparison; the MySQL versions the audited apps use. |
+| Assessment | Yes |
+| Decision | Keep |
+| Paper use | Methods |
+| Superseded by | |
+
+## ML1-010 · Correction: a missing retained canary is potential over-deletion
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-010 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-24 |
+| Week | 2 |
+| Question or goal | Correct the control reasoning in [ML1-006](#ml1-006--canary-design-reasoning-and-limits-p03-methods-record), which said that for a retained canary "a miss means over-deletion". Raised by the independent P04 review on 2026-12-24. |
+| Approach | Wording correction only. No new observation. ML1-006 otherwise stands as written. |
+| Data and seeds | None. |
+| Result | Corrected statement: a retained canary that is missing after a deletion is potential over-deletion, which needs investigation before it is reported. A scanner failure, an indexing delay or failure, or a canary that was never stored can also explain a miss. Before calling it over-deletion, confirm that the canary was found before the deletion (the pre-delete hit planned for P05) and rule out scan and index problems. The [canaries guide](../../ml/apps-audit/canaries/README.md) now says the same. |
+| Assessment | Yes |
 | Decision | Keep |
 | Paper use | Methods |
 | Superseded by | |

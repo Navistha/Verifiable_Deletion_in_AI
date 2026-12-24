@@ -1,0 +1,74 @@
+{
+  "closed_port_control": 13307,
+  "disk_free_gib_after": 4.97,
+  "disk_free_gib_before": 4.97,
+  "finished_at": "2026-12-24T10:20:44Z",
+  "mysqld": "/opt/homebrew/bin/mysqld",
+  "port": 13306,
+  "probe_user_auth_plugin": "caching_sha2_password",
+  "result": "passed",
+  "schema_version": 1,
+  "server": {
+    "bind_address": "127.0.0.1",
+    "identity_checks": "datadir, socket, server_uuid, port, bind_address and TCP server_uuid matched",
+    "version": "9.6.0"
+  },
+  "server_stopped": true,
+  "started_at": "2026-12-24T10:20:37Z",
+  "temporary_folder": "removed",
+  "tests": [
+    {
+      "expected": "succeeded",
+      "name": "connect_ssl_mode_default",
+      "observed": "succeeded",
+      "passed": true,
+      "seconds": 0.038
+    },
+    {
+      "expected": "succeeded",
+      "name": "connect_ssl_mode_required",
+      "observed": "succeeded",
+      "passed": true,
+      "seconds": 0.024
+    },
+    {
+      "expected": "succeeded",
+      "name": "connect_ssl_mode_disabled",
+      "observed": "succeeded",
+      "passed": true,
+      "seconds": 0.022
+    },
+    {
+      "expected": "succeeded",
+      "name": "connect_ssl_mode_empty",
+      "observed": "succeeded",
+      "passed": true,
+      "seconds": 0.003
+    },
+    {
+      "expected": "ConnectionException",
+      "message": "Operational Error connecting to mysql db.",
+      "name": "control_wrong_password",
+      "observed": "ConnectionException",
+      "passed": true,
+      "seconds": 0.021
+    },
+    {
+      "expected": "ConnectionException",
+      "message": "Operational Error connecting to mysql db.",
+      "name": "control_closed_port",
+      "observed": "ConnectionException",
+      "passed": true,
+      "seconds": 0.019
+    }
+  ],
+  "tool": "ml1-fides-mysql-check",
+  "versions": {
+    "cryptography": "46.0.7",
+    "ethyca-fides": "2.86.2",
+    "machine": "arm64",
+    "pymysql": "1.1.1",
+    "python": "3.13.7",
+    "sqlalchemy": "1.4.27"
+  }
+}

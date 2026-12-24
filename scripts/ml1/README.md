@@ -56,3 +56,71 @@ Add reusable commands for app seeding here. Read a pinned app configuration and 
 The canary registry that seeding will read already exists; see [the canaries guide](../../ml/apps-audit/canaries/README.md). Seeding should take markers only from `load_plantable`, so negative controls are never uploaded.
 
 Include prerequisites, an invocation and expected output with the first script. Record run-specific results in [experiments](../../experiments/ml1/).
+
+## Fides compatibility check
+
+`fides_mysql_check.py` checks that Fides 2.86.2 can connect to MySQL. It starts a throwaway MySQL server, then runs Fides' own connection test against it. Nothing is deleted or erased, and no app data is used.
+
+**Prerequisites.**
+- macOS or Linux, with [uv](https://docs.astral.sh/uv/) and a uv-managed CPython 3.13 (Fides 2.86.2 needs Python 3.13 or newer).
+- An existing `mysqld` binary. The default is Homebrew's `/opt/homebrew/bin/mysqld` (tested with 9.6.0).
+- A C compiler, because `pyahocorasick` and `bitarray-hardbyte` build from source. On the Mac this is Apple clang from the Xcode command line tools.
+- About 1.5 GiB of free disk during the install: 581 MB for the environment, plus a download cache of about 761 MB that can be deleted afterwards.
+
+**Install Fides in its own environment.** The environment lives outside the repository and is not shared with anything else. `--no-config` ignores any user-level uv settings, and `--no-python-downloads` stops uv from fetching another Python.
+
+```sh
+uv venv --no-config --no-python-downloads --python 3.13 ~/.venvs/ml1-fides-2.86.2
+uv pip install --no-config --no-python-downloads --python ~/.venvs/ml1-fides-2.86.2/bin/python "ethyca-fides==2.86.2"
+uv pip check --no-config --python ~/.venvs/ml1-fides-2.86.2/bin/python
+FIDES__USER__ANALYTICS_OPT_OUT=true ~/.venvs/ml1-fides-2.86.2/bin/fides --version   # fides, version 2.86.2
+```
+
+On the development Mac, `--python` named uv's `~/.local/bin/python3.13` (CPython 3.13.7), and the install used `--cache-dir` with a temporary folder so the cache could be deleted afterwards.
+
+`FIDES__USER__ANALYTICS_OPT_OUT=true` stops Fides from sending usage analytics. Set it for every Fides command.
+
+**Run the check** from the repository root, with the Fides environment's Python:
+
+```sh
+mkdir -p shared/ml1/fides                                 # ignored by Git
+FIDES__USER__ANALYTICS_OPT_OUT=true ~/.venvs/ml1-fides-2.86.2/bin/python \
+  scripts/ml1/fides_mysql_check.py --output "shared/ml1/fides/$(date -u +%Y%m%dT%H%M%SZ)-mysql.json"
+```
+
+Options: `--mysqld` (binary path), `--port` (default 13306; the next port up must also be free because it is the closed-port control), `--timeout` (1–3600 s per server step, default 120), `--keep` (keep the stopped server's temporary folder, named `ml1-fides-mysql-*` in the system temporary folder, for debugging).
+
+**What it does.**
+1. Checks that the port and the next one are free by binding a fresh socket on 127.0.0.1 and on all addresses. It never connects, so an existing service receives nothing; a port in use is refused (exit 2).
+2. Creates a private temporary folder (mode 700) holding the server's data folder, socket, PID file and option file.
+3. The server reads only that option file (`--defaults-file`), never `~/.my.cnf` or other MySQL settings. The X Protocol and the binary log are off.
+4. It starts the server with networking off and gives the administrator account a random password before TCP is enabled. It creates an empty database and a probe user with `SELECT` only.
+5. It restarts the server listening on 127.0.0.1 only.
+6. Before Fides runs, it checks that the server it reached is its own: data folder, socket, server UUID, port and bind address, then the UUID again over TCP.
+7. It checks again, by binding only, that the closed-port control is still free. Then it runs `MySQLConnector.test_connection()` (`select 1`) with four `ssl_mode` settings (unset, `required`, `disabled` and empty), which should succeed, and two controls that must fail with `ConnectionException`: a wrong password and a closed port.
+8. It stops only the server it started. It deletes the folder only after the server is confirmed stopped (its process has exited and its socket accepts nothing) and a random marker written inside the folder matches.
+
+Passwords exist only in memory. Errors are reported as fixed codes, or as an exception type name and the stage that failed, never as messages. While Fides runs, its own log output is discarded, because it includes local file paths, so standard output holds only the JSON summary. If anything to be printed or saved contains a password, the temporary folder's path or your home folder's path, the script prints nothing and exits 5. The `mysqld` path is shown with `~` for the home folder.
+
+**Summary.** `connection.result` is `passed`, `failed` or `not_tested`, with `connection.error` (`kind`, `stage`, then `code` and `details` or `type`) when something failed. `cleanup` reports `result` (`ok` or `failed`), `server_stopped`, `temporary_folder` (`removed`, `kept` or `not_removed`) and, on failure, `problem` and possibly `errno`, `stop_error` or `stop_check_error`. `tests` lists each case with `expected`, `observed` (a status or exception type name), `seconds` and `passed`. The top-level `result` combines both outcomes.
+
+**Scope.** This is a compatibility check. The `ssl_mode` cases show only that each setting is accepted and the connection test succeeds. The check does not evaluate whether encryption is used or enforced, and it makes no security claim about Fides or the connection.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | the server was verified, all six cases matched expectations, and cleanup succeeded |
+| 1 | the server was verified but at least one case did not match; cleanup succeeded |
+| 2 | refused before starting anything: a port that is reserved, in use or out of range, a missing `mysqld`, an `--output` that exists, or a bad `--timeout` |
+| 3 | not tested: the server could not be set up or verified, or an unexpected error occurred; cleanup succeeded |
+| 4 | cleanup failed, whatever the connection result: the server was not confirmed stopped, or the folder failed its checks or could not be removed, so it was left in place. Look for a leftover `mysqld` or `ml1-fides-mysql-*` folder |
+| 5 | output withheld because it contained a password or private path, or the `--output` file could not be written when nothing else had failed |
+
+`--output` never replaces an existing file.
+
+Tests use temporary folders, loopback sockets, stand-ins for the server and for Fides, and synthetic credentials. They need no MySQL, no Fides and no network:
+
+```sh
+python3.11 -m unittest scripts/ml1/test_fides_mysql_check.py -v
+```
+
+Observed on the development Mac on 2026-12-24: all six cases matched in both runs (exit 0). [`fides-mysql-002`](../../experiments/ml1/fides-mysql-002/run.yaml) used the current script; [`fides-mysql-001`](../../experiments/ml1/fides-mysql-001/run.yaml) used an earlier version. See [research log ML1-007 to ML1-009](../../docs/ml1/research-log.md). Limits: only the connector layer was tested, with no Fides server, PostgreSQL, Redis, privacy request or erasure. One MySQL version (9.6.0) with its default TLS settings, on one machine.

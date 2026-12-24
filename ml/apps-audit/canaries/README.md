@@ -37,7 +37,7 @@ Options are `--targets`, `--retained` and `--negative-controls` (1 to 1000 each,
 
 **Rules**
 
-- Kinds: a `target` is planted, then deleted through the app. A `retained` canary is planted and kept, which catches over-deletion. A `negative_control` is reserved but never planted (`plant` is `false`), so any hit means the scan is contaminated. Upload code should take markers only from `load_plantable(path)`. It reads the saved file, refuses a registry that its seed does not reproduce, and never returns negative controls.
+- Kinds: a `target` is planted, then deleted through the app. A `retained` canary is planted and kept. A retained canary missing after a deletion is potential over-deletion that needs investigation, because a scanner failure or an indexing problem can also explain a miss. A `negative_control` is reserved but never planted (`plant` is `false`), so any hit means the scan is contaminated. Upload code should take markers only from `load_plantable(path)`. It reads the saved file, refuses a registry that its seed does not reproduce, and never returns negative controls.
 - Reuse one registry for native deletion, Fides and the bus. Each tool recreates the same baseline from it. Creating a second registry with an identifier or marker that is already in the folder is refused.
 - A registry is never changed or overwritten. Later facts, such as vendor document IDs, belong in separate append-only records.
 - Keep registries outside every folder that will be scanned, otherwise a scan finds its own markers.
