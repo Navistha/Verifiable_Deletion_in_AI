@@ -2,7 +2,7 @@
 
 [ML 1 · Nehal](../../../docs/ml1/README.md) · [Interface or dependency](../../../docs/java1/three-apps-and-fides.md)
 
-A seeded generator gives each synthetic user and document a unique marker. A write-once registry records them before anything is uploaded. Python 3.11 standard library only; macOS or Linux.
+A seeded generator gives each synthetic user and document a unique marker. A write-once registry records them before anything is uploaded. Python 3.11 standard library only; macOS or Linux. Use any Python 3.11 or newer, or the [apps-audit environment](../README.md#python-environment).
 
 **Create and check a registry**
 

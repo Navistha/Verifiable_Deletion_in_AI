@@ -1,0 +1,12 @@
+# ML 1 apps-audit project. One local environment for this folder (.venv, ignored by Git).
+# Setup and commands: README.md in this folder.
+[project]
+name = "ml1-apps-audit"
+version = "0.1.0"
+description = "ML 1 audit toolkit for Verifiable Deletion in AI: synthetic canaries, app deployments and scanners"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.uv]
+# Not an installable package: the code runs as scripts from the repository root.
+package = false

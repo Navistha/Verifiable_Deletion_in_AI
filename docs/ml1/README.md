@@ -6,6 +6,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 
 - [Read the ML workflow guide](../../ml/README.md)
 - [Deployment pins](../../ml/apps-audit/deployments)
+- [Audit project environment](../../ml/apps-audit/README.md#python-environment)
 - [Canaries](../../ml/apps-audit/canaries/README.md)
 - [Scanners](../../ml/apps-audit/scanners/README.md)
 - [Audit rows](../../ml/apps-audit/audit-runs)
