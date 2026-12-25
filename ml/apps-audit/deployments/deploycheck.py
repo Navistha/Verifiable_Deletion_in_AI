@@ -682,17 +682,24 @@ def verify_identity(name: str, container: Mapping[str, Any], image: Mapping[str,
 
     # Every host publication, on every container port, must be the one expected. Internal
     # ports without a host publication are allowed. The configuration is always checked
-    # (it applies at the next start); the live bindings too whenever the container runs.
-    host_config = container.get("HostConfig") or {}
+    # (it applies at the next start); the live bindings too whenever the container is live,
+    # its state is unknown, or live bindings are present.
+    host_config = container.get("HostConfig") if isinstance(container.get("HostConfig"), Mapping) else {}
+    raw_state = container.get("State")
+    state = raw_state if isinstance(raw_state, Mapping) else {}
+    activity = container_activity(raw_state)
+    state_known = activity != "unknown" and isinstance(state.get("Running"), bool)
+    item("container state known", state_known, activity if state_known else "unknown",
+         "live, stopped or transitional")
     wanted_publication = [(expected.container_port, expected.host_ip, str(expected.host_port))]
     wanted_shown = _shown_publications(wanted_publication)
     configured = _publications(host_config.get("PortBindings"))
     item("published ports (configured)", configured == wanted_publication, _shown_publications(configured), wanted_shown)
     live = _publications((container.get("NetworkSettings") or {}).get("Ports"))
-    if (container.get("State") or {}).get("Running") is True or live:
+    if not state_known or activity == "live" or live:
         item("published ports (live)", live == wanted_publication, _shown_publications(live), wanted_shown)
     publish_all = host_config.get("PublishAllPorts")
-    item("publish-all off", publish_all is not True, publish_all if isinstance(publish_all, bool) else None, False)
+    item("publish-all off", publish_all is False, publish_all if isinstance(publish_all, bool) else None, False)
     # Host networking or another container's namespace would expose ports without any binding.
     network_mode = host_config.get("NetworkMode")
     own_namespace = isinstance(network_mode, str) and network_mode != "host" and not network_mode.startswith("container:")
@@ -719,8 +726,7 @@ def verify_identity(name: str, container: Mapping[str, Any], image: Mapping[str,
         is_set = bool(env.get(key))
         item(f"secret {key}", is_set, "set" if is_set else "missing", "set")
 
-    state = container.get("State") or {}
-    health = state.get("Health") or {}
+    health = state.get("Health") if isinstance(state.get("Health"), Mapping) else {}
     details = {
         "items": items,
         "container_id": shown(container.get("Id"), CONTAINER_ID_RE),
@@ -843,8 +849,13 @@ class OutputRefused(ValueError):
 
 
 def find_repo_root(start: Path) -> Path | None:
+    """Return the repository root, matching .git or, in a source export, project markers."""
     for candidate in (start, *start.parents):
         if (candidate / ".git").exists():
+            return candidate
+        if ((candidate / "CODEOWNERS").is_file()
+                and (candidate / "DOCUMENTATION.md").is_file()
+                and (candidate / "ml" / "apps-audit").is_dir()):
             return candidate
     return None
 

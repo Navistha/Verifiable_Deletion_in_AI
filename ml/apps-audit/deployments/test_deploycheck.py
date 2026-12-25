@@ -336,6 +336,21 @@ class EvidenceTests(unittest.TestCase):
         empty.mkdir()
         self.assertEqual(dc.resolve_output_dir(empty, None), empty.resolve())
 
+    def test_repo_root_markers_without_git(self):
+        export = self.tmp / "export"
+        (export / "ml" / "apps-audit" / "deployments").mkdir(parents=True)
+        (export / "CODEOWNERS").write_text("# markers\n")
+        (export / "DOCUMENTATION.md").write_text("# docs\n")
+        self.assertEqual(dc.find_repo_root(export / "ml" / "apps-audit" / "deployments"), export)
+        with self.assertRaises(dc.OutputRefused):
+            dc.resolve_output_dir(export / "experiments" / "x", dc.find_repo_root(export / "ml" / "apps-audit"))
+        self.assertEqual(dc.resolve_output_dir(export / "shared" / "ml1" / "x", dc.find_repo_root(export / "ml" / "apps-audit")),
+                         (export / "shared" / "ml1" / "x").resolve())
+        partial = self.tmp / "partial"
+        (partial / "nested").mkdir(parents=True)
+        (partial / "CODEOWNERS").write_text("# incomplete\n")
+        self.assertIsNone(dc.find_repo_root(partial / "nested"))
+
 
 if __name__ == "__main__":
     unittest.main()

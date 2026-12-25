@@ -103,7 +103,7 @@ Run from the repository root. Each prints a short report, or JSON with `--json`.
 | `... inventory` | Read-only listing of the volume, with its completeness and snapshot state (see [Verify the real stores](#verify-the-real-stores)) |
 | `... evidence --out DIR` | All four, saved as files (see [Evidence](#evidence)) |
 
-**Published ports.** `identity` reads every host publication on every container port, not only 8080. The only one allowed is `127.0.0.1:<port>` → `8080/tcp`. Anything else fails: another port, even on loopback; another address such as `0.0.0.0` or `::1`; or a second binding for 8080. It checks the configuration (`HostConfig.PortBindings`, used at the next start) for running and stopped containers alike. While the container runs, it also checks the live bindings (`NetworkSettings.Ports`). Ports the image exposes without a host publication are allowed. Publish-all and host or shared network modes fail, because they expose ports without any binding.
+**Published ports.** `identity` reads every host publication on every container port, not only 8080. The only one allowed is `127.0.0.1:<port>` → `8080/tcp`. Anything else fails: another port, even on loopback; another address such as `0.0.0.0` or `::1`; or a second binding for 8080. It checks the configuration (`HostConfig.PortBindings`, used at the next start) for running and stopped containers alike. While the container runs or its state is unknown, it also checks the live bindings (`NetworkSettings.Ports`). Ports the image exposes without a host publication are allowed. Publish-all must be explicitly `false`, container state must be known, and host or shared network modes fail, because they expose ports without any binding.
 
 | Exit | Meaning |
 | --- | --- |
@@ -126,7 +126,7 @@ From the v0.13.5 source; **not yet observed**.
 | `webui.db` | SQLite: users and logins, chats and their `chat_message` rows, file records, knowledge bases, and a `config` table (left unused with persistent config off) | `env.py:261` `DATABASE_URL` |
 | `vector_db/` | Embedded Chroma 1.5.9: `chroma.sqlite3` plus one folder per vector segment | `config.py:484` `CHROMA_DATA_PATH`; `retrieval/vector/dbs/chroma.py` `PersistentClient` |
 | `uploads/` | Uploaded file bytes | `config.py:175` `UPLOAD_DIR`; `config.py:153` `STORAGE_PROVIDER` default `local` |
-| `cache/` | Built-in models and caches (embedder, Whisper base, tiktoken). The source also serves "tool outputs" and "user-generated HTML" from here, so it can hold user data | `config.py:181` `CACHE_DIR`; Dockerfile; image env `SENTENCE_TRANSFORMERS_HOME`; `main.py:3258-3263` |
+| `cache/` | Built-in models and caches (embedder, Whisper base, tiktoken). The source also serves "tool outputs" and "user-generated HTML" from here, so it can hold user data | `config.py:181` `CACHE_DIR`; Dockerfile; image env `SENTENCE_TRANSFORMERS_HOME`; `main.py:3258-3267` |
 
 Outside the volume:
 - Docker keeps container logs (json-file, at most 3 × 10 MB) in its own VM. Treat them as a possible store.
@@ -210,7 +210,7 @@ python3 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/o
 - **Unverified behaviour from the source.** It is assumed, not tested, that `ENABLE_PERSISTENT_CONFIG=false` and the first-admin signup behave as the source suggests.
 - **Health timing.** The health-check timing and the 3g memory limit are guesses.
 - **Port.** The ML 1 block 8300–8399 is assigned in the repository. Only this app's port, 8310, is provisional (B07).
-- **`cache/` is not itemized.** It is listed as totals only, because it holds about 0.3 GB of built-in models. The source says it can also hold tool outputs and user-generated HTML (`main.py:3258-3263`). Until it is itemized, nothing about individual files there can support a deletion claim.
+- **`cache/` is not itemized.** It is listed as totals only, because it holds about 0.3 GB of built-in models. The source says it can also hold tool outputs and user-generated HTML (`main.py:3258-3267`). Until it is itemized, nothing about individual files there can support a deletion claim.
 - **Snapshot state is Docker's view.** See [Verify the real stores](#verify-the-real-stores), step 3.
 - **Pin.** The version is provisional. When it becomes the pin, [Java inputs](../../../../docs/java1/three-apps-and-fides.md) needs the version and store inventory, written by Java 1 with ML 1.
 - **Runs as root.** The image runs as root, as published; no extra hardening has been tested.

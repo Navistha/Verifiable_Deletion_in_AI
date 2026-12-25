@@ -17,8 +17,11 @@ import urllib.error
 from pathlib import Path
 from types import SimpleNamespace
 
+from unittest import mock
+
 import deploycheck as dc
 import openwebui_check as ow
+import store_probe as sp
 import synthetic_fixtures as fx
 
 # Every variable compose.yaml sets, with where the v0.13.5 source reads it
@@ -236,6 +239,23 @@ class PublishedPortTests(unittest.TestCase):
         odd = fx.container()
         odd["NetworkSettings"]["Ports"][ow.CONTAINER_PORT] = "127.0.0.1:8310"
         self.assertEqual(self.failed(odd), ["published ports (live)"])
+
+    def test_missing_or_malformed_publish_all_and_state_fail_closed(self):
+        for bad_value in (None, "false", 0):
+            container = fx.container()
+            if bad_value is None:
+                del container["HostConfig"]["PublishAllPorts"]
+            else:
+                container["HostConfig"]["PublishAllPorts"] = bad_value
+            self.assertEqual(self.failed(container), ["publish-all off"], bad_value)
+        for bad_state in (None, {}, {"Status": "exited"}, {"Status": "running", "Running": "true"}, "running"):
+            container = fx.container(status="exited")
+            if bad_state is None:
+                del container["State"]
+            else:
+                container["State"] = bad_state
+            container["NetworkSettings"]["Ports"] = {}
+            self.assertEqual(self.failed(container), ["container state known", "published ports (live)"], bad_state)
 
 
 def run_main(argv, deps):
@@ -499,6 +519,12 @@ class CommandTests(unittest.TestCase):
         inside = ow.HERE / "ml1-evidence-test-should-not-exist"
         self.assertEqual(self.main("evidence", "--out", str(inside), "--env-file", str(self.env_file))[0], dc.EXIT_USAGE)
         self.assertFalse(inside.exists())
+        unknown_root = self.tmp / "unknown-root-out"
+        with mock.patch.object(dc, "find_repo_root", return_value=None):
+            code, _, err = self.main("evidence", "--out", str(unknown_root), "--env-file", str(self.env_file))
+        self.assertEqual(code, dc.EXIT_USAGE)
+        self.assertIn("repository root", err)
+        self.assertFalse(unknown_root.exists())
 
     def test_evidence_guard_stops_a_leaking_document(self):
         leaking = fx.inventory(sqlite=[{"path": "webui.db", "side_files": [], "open_mode": "ro",
@@ -681,6 +707,13 @@ class InventoryCompletenessTests(unittest.TestCase):
         _, record, named = self.run_with(lying)
         self.assertEqual(named["inventory completeness"].status, dc.PARTIAL)
         self.assertIn("self_report_mismatch", record["completeness"]["issue_counts"])
+        many = fx.inventory(unreadable=[{"path": f"f{i}", "error": "PermissionError"} for i in range(sp.ISSUE_LIST_LIMIT)])
+        many["completeness"] = {"status": "complete"}
+        checks, record, named = self.run_with(many)
+        self.assertEqual(dc.exit_code(checks), dc.EXIT_PARTIAL)
+        self.assertEqual(len(record["completeness"]["issues"]), sp.ISSUE_LIST_LIMIT)
+        self.assertTrue(record["completeness"]["issues_truncated"])
+        self.assertEqual(record["completeness"]["issue_counts"], {"self_report_mismatch": 1, "unreadable": sp.ISSUE_LIST_LIMIT})
         old = fx.inventory(schema=1)
         checks, record, named = self.run_with(old)
         self.assertEqual((named["inventory completeness"].status, named["inventory completeness"].code),

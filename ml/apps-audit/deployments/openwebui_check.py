@@ -458,7 +458,10 @@ def run_inventory(project: str, deps: Deps) -> tuple[list[dc.Check], dict[str, A
     assessment = sp.assess_completeness(inventory)
     reported = inventory.get("completeness")
     if assessment["status"] != "unavailable" and (not isinstance(reported, dict) or reported.get("status") != assessment["status"]):
-        assessment["issues"].append({"kind": "self_report_mismatch"})
+        if len(assessment["issues"]) < sp.ISSUE_LIST_LIMIT:
+            assessment["issues"].append({"kind": "self_report_mismatch"})
+        else:
+            assessment["issues_truncated"] = True
         assessment["issue_counts"] = dict(sorted({**assessment["issue_counts"], "self_report_mismatch": 1}.items()))
         assessment["status"] = "partial"
     checks.append(completeness_check(assessment))
@@ -511,6 +514,8 @@ def candidate_record(project: str, port: int, architecture: str) -> dict[str, An
 
 def run_evidence(out: Path, project: str, port: int, architecture: str, env_file: Path, deps: Deps,
                  repo_root: Path | None) -> tuple[list[dc.Check], Path]:
+    if repo_root is None:
+        raise dc.OutputRefused("cannot determine repository root; refusing to write evidence")
     out_dir = dc.resolve_output_dir(out, repo_root)  # raises OutputRefused before anything runs
     forbidden = []
     if env_file.exists():

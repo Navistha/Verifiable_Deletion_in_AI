@@ -207,3 +207,20 @@ One entry per real attempt or research-relevant decision, including failed ones.
 | Decision | Keep. Applies to every later inventory and deletion analysis: partial, unavailable or non-quiesced results are reported as not observed. |
 | Paper use | Methods |
 | Superseded by | |
+
+## ML1-013 · Edge-case hardening of Open WebUI deployment checks
+
+| Field | Value |
+| --- | --- |
+| Entry id | ML1-013 |
+| Owner | ML 1 Nehal |
+| Date | 2026-12-25 |
+| Week | 2 |
+| Question or goal | Close four minor edge cases found during the project takeover audit of `c53031d` before pushing it to `main`, without changing scope or touching runtime deployment. |
+| Approach | Offline only. (1) `deploycheck.find_repo_root()` now also recognises a source export without `.git` via `CODEOWNERS`, `DOCUMENTATION.md` and `ml/apps-audit/`; `openwebui_check.run_evidence()` refuses to write (exit 2) when no project root can be established. (2) `deploycheck.verify_identity()` now requires `HostConfig.PublishAllPorts` to be explicitly `false`, requires known container state with a boolean `State.Running`, safely handles non-mapping `State` or `Health`, and checks live published ports whenever container state is live, unknown, or live bindings exist. (3) `openwebui_check.run_inventory()` preserves the 100-entry `completeness.issues` cap when adding `self_report_mismatch`, setting `issues_truncated` while keeping `issue_counts` accurate and status `partial` (exit 4). (4) Updated the Open WebUI `cache/` source line reference in the runbook from `main.py:3258-3263` to `main.py:3258-3267` (the full `serve_cache_file` docstring covering user-generated HTML). Historical entry ML1-012 is preserved unchanged. Added focused regression tests in `test_deploycheck.py` and `test_openwebui_check.py`. |
+| Data and seeds | None. Synthetic Docker objects and temporary directories only. No app, image, dataset or model. |
+| Result | Engineering: 144 script tests, 59 canary tests and 122 deployment tests (325 total) passed with `-W error` on Python 3.11.15 and Python 3.13.7; layout check passed (73 work areas); offline `docker compose config --quiet` passed valid input (exit 0) and rejected empty secret and non-numeric port (exit 1) with no daemon contacted. An earlier run inside a restrictive macOS sandbox reported `PermissionError` (`EPERM`) instead of `FileNotFoundError` for two nonexistent-executable subprocess tests; normal local execution passed both without altering the tests or weakening error mapping. Limitations: no runtime observation yet; `cache/` remains summarized only (excluded from deletion claims); Docker's `--filter volume=` behaviour for stopped containers and real `State`/`Mounts` shapes remain unverified until the first disposable deployment. |
+| Assessment | Yes |
+| Decision | Keep. Ready for integration with `c53031d` via fast-forward to `main`. |
+| Paper use | Methods |
+| Superseded by | |
