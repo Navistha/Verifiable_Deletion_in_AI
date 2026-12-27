@@ -1,0 +1,131 @@
+# ML 1 · Nehal. First disposable runtime deployment and inventory of the provisional Open WebUI v0.13.5 candidate.
+# Research log ML1-014. Empty instance only: no users, uploads, canaries, deletion or final team pin.
+owner: ml1
+run_id: open-webui-p02-001
+git_commit: d613a3738039e2605a6d049e66be2517b5fd911e
+command: >-
+  docker compose --env-file ml/apps-audit/deployments/open-webui/.env
+  -f ml/apps-audit/deployments/open-webui/compose.yaml pull;
+  docker compose --env-file ml/apps-audit/deployments/open-webui/.env
+  -f ml/apps-audit/deployments/open-webui/compose.yaml up -d --wait;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py health;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py version;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py identity;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/open-webui/open-webui-p02-001-live;
+  docker compose --env-file ml/apps-audit/deployments/open-webui/.env
+  -f ml/apps-audit/deployments/open-webui/compose.yaml stop;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py inventory;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/open-webui/open-webui-p02-001-quiesced
+configuration:
+  date_utc: "2026-12-27"
+  timestamps_utc:
+    preflight_doctor: "2026-12-27T07:33:37Z"
+    pull_started: "2026-12-27T07:33:49Z"
+    pull_finished: "2026-12-27T07:36:26Z"
+    container_started: "2026-12-27T07:38:12Z"
+    live_evidence: "2026-12-27T07:38:35Z to 2026-12-27T07:38:36Z"
+    container_stopped: "2026-12-27T07:40:55Z"
+    quiesced_evidence: "2026-12-27T07:40:56Z to 2026-12-27T07:40:57Z"
+  status: verified local candidate on empty disposable instance (not a final team-approved pin; B11 open)
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  env_file: ml/apps-audit/deployments/open-webui/.env  # local ignored file (mode 0600); secret generated randomly, never logged
+  project: ml1-open-webui
+  service: open-webui
+  volume: ml1-open-webui_data -> /app/backend/data
+  host_binding: 127.0.0.1:8310 -> 8080/tcp  # provisional port inside assigned ML1 block 8300-8399
+  mem_limit: 3g
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  image_created_utc: "2026-11-25T09:43:01Z"
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  offline_settings: OFFLINE_MODE=true, HF_HUB_OFFLINE=1, ENABLE_VERSION_UPDATE_CHECK=false, ENABLE_OLLAMA_API=false, ENABLE_OPENAI_API=false, VECTOR_DB=chroma, RAG_EMBEDDING_ENGINE="", RAG_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2, ENABLE_PERSISTENT_CONFIG=false, WEBUI_AUTH=true, ENABLE_SIGNUP=false, DEFAULT_USER_ROLE=pending
+  final_container_state: Exited (0), volume preserved
+seed: null  # empty instance: no generated data, users, uploads or canaries
+versions:
+  os: macOS 27.0 (arm64, Apple M4, 16.0 GiB RAM)
+  python_host: 3.11.15
+  docker_cli: 29.3.1
+  docker_server: 29.3.1 (linux/aarch64, 10 CPUs, 7.7 GiB VM RAM, io.containerd.snapshotter.v1)
+  docker_compose: 5.1.0
+  open_webui: 0.13.5
+  python_in_container: 3.12.16
+  chromadb: 1.5.9
+  sentence_transformers: 5.5.1
+  torch: 2.9.1+cpu
+  faster_whisper: 1.2.1
+  tiktoken: 0.13.0
+  fastapi: 0.136.3
+  uvicorn: 0.54.0
+  sqlite_library_in_container: 3.46.1
+inputs: []  # no canary registry used
+results:
+  - shared/ml1/open-webui/open-webui-p02-001-live/  # ignored local evidence; MANIFEST.sha256 f8bc3814a455914830a16f6c3254b5a58ff909f0c9aee951c692ea6f94cff249
+  - shared/ml1/open-webui/open-webui-p02-001-quiesced/  # ignored local evidence; MANIFEST.sha256 1d02593879fab3ffeb4f3462502d920e4e0c8a2dc5394eae855e0f280d4bb95
+measurements:
+  preflight:
+    doctor_20gib_precaution: fail (17.7 GiB < 20.0 GiB, exit 1; all other checks ok)
+    openwebui_preflight_15gib: warn (image_missing only, 17.69 GiB free, exit 0)
+  pull:
+    seconds: 156.24  # Compose reported 155.9 s
+    layers: 19
+    compressed_download_gb: 1.494  # Compose progress display
+    docker_inspect_size_bytes: 1484165769  # 1.48 GB compressed content size under io.containerd.snapshotter.v1
+    docker_reported_image_size_gb: 5.84  # docker images / docker system df total under io.containerd.snapshotter.v1
+    docker_tag_display: "<none>"  # pulled by tag@sha256 digest
+  startup:
+    up_wait_seconds: 21.66  # healthy at 21.4 s
+    idle_ram_mib: 710
+    mem_limit_gib: 3
+    idle_cpu_percent: 0.67
+    net_io: "1.93kB / 358B"
+    block_io: "4.15MB / 10.4MB"
+    writable_layer_mb: 59.23
+  storage_accounting:
+    host_free_kib: {before_pull: 18543512, after_pull: 11402848, after_start: 10178584, final: 10124928}
+    host_free_gib: {before_pull: 17.68, after_pull: 10.87, after_start: 9.71, final: 9.66}
+    host_free_reduction_gib: 8.03  # exact 8.0286 GiB from KiB counts (8.02 GiB using rounded endpoints)
+    docker_raw_512b_blocks: {before_pull: 8598296, after_pull: 18771432, after_start: 20551760, final: 20657160}
+    docker_raw_allocated_gib: {before_pull: 4.10, after_pull: 8.95, after_start: 9.80, final: 9.85}
+    docker_raw_increase_gib: 5.75  # exact 5.7501 GiB (+4.85 pull, +0.90 start/stop)
+    unexplained_host_difference_gib: 2.28  # exact 2.2785 GiB (2.27 GiB from rounded 8.02 - 5.75); not attributed to Open WebUI
+    volume_ml1_open_webui_data_bytes: 278143499  # 278.1 MB Docker-reported; 87 regular files + 30 symlinks
+  live_checks:
+    health: pass
+    db_health: pass
+    readiness: pass
+    version: pass (0.13.5)
+    identity: pass (40/40 items)
+    evidence_exit: 0 (overall warn; completeness complete; snapshot live; absence_claims supported false)
+  quiesced_checks:
+    stopped_volume_filter_listed_exited_container: true
+    stopped_state_health_status: unhealthy  # Docker sets unhealthy after clean ExitCode 0 stop
+    stopped_network_settings_ports: {}
+    identity: pass (39/39 items)
+    inventory_exit: 0 (completeness complete; snapshot quiesced; absence_claims supported true within inspected scope only; not_itemized_areas [cache])
+    evidence_exit: 3 (health/version unreachable while stopped; expected)
+  helper_read_only_check:
+    entries_checked: 117  # 87 files + 30 symlinks
+    identical_before_after: true  # size, mtime_ns, and SHA-256 of all non-cache files
+  stores_observed_empty:
+    webui_db: {bytes: 876544, journal: wal, side_files: [-shm (32768 B), -wal (0 B)], tables: 55, alembic_version: 1, config_rows: 0, data_rows_all_tables: 0}
+    vector_db_chroma_sqlite3: {bytes: 188416, journal: rollback, side_files: [], tables: 21, collections: 0, segment_dirs: 0}
+    uploads: empty_dir (0 files)
+    cache: {bytes: 277045771, files: 83, symlinks_skipped: 30, models: [all-MiniLM-L6-v2, bge-micro-v2, faster-whisper-base, tiktoken]}
+  docker_diff:
+    total_lines: 4035
+    non_pycache_added_paths: [/tmp/open-webui-flkzfkc4]  # purpose not inspected
+    secret_file_outside_volume: false
+  unrelated_docker_baseline_preserved: true  # two unrelated running containers, network and volume untouched
+  secret_leak_scan: clean  # .env secret absent from all evidence files
+limitations: >-
+  Empty fresh instance only: no users, uploads, Chroma segments, chat rows, custom embedding endpoint integration
+  or deletion tests. This record does NOT establish successful deletion, complete network isolation, complete
+  cache/ coverage, absence of user data outside inspected stores, or a final team-approved deployment pin (B11 open).
+  absence_claims.supported applies only to itemized areas of ml1-open-webui_data inspected via Docker (excluding
+  cache/, container writable layer /tmp, logs and non-Docker processes); a complete inventory of an empty instance
+  is not deletion evidence. The empty config table (0 rows) is consistent with ENABLE_PERSISTENT_CONFIG=false but
+  does not independently prove all effective runtime settings. The cause of the logged Ollama reachability probe
+  (host.docker.internal 11434/12434 unreachable despite ENABLE_OLLAMA_API=false) and the purpose of
+  /tmp/open-webui-flkzfkc4 in the container writable layer were not investigated. Host free space fell by 8.03 GiB
+  (8.02 GiB rounded endpoints) while Docker.raw allocated grew by 5.75 GiB; the remaining ~2.28 GiB host difference
+  is unexplained and is not attributed to Open WebUI.

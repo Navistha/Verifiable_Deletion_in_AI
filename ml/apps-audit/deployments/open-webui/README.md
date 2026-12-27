@@ -2,7 +2,7 @@
 
 [ML 1 · Nehal](../../../../docs/ml1/README.md) · [Deployment checks](#checks) · [Java inputs](../../../../docs/java1/three-apps-and-fides.md)
 
-**Status (2026-12-24): candidate configuration, not a verified pin. Nothing here has been deployed yet.** Every statement about stores, settings or behaviour below comes from the v0.13.5 source code or registry metadata, unless it says *observed*. [`pin.yaml.example`](pin.yaml.example) stays a blank form until a disposable deployment passes the checks below. Only then is `pin.yaml` created from observed values.
+**Status (2026-12-27): provisional candidate verified once on a disposable empty deployment (`open-webui-p02-001`, research log `ML1-014`); not yet a final team-approved pin.** Statements below distinguish *from source* expectations from *observed* runtime facts (see [First runtime observation](#first-runtime-observation-2026-12-27) below). [`pin.yaml.example`](pin.yaml.example) stays a blank form until the final pin decision is approved.
 
 ## Candidate
 
@@ -205,7 +205,7 @@ python3 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/o
 
 ## Known limitations and open assumptions
 
-- **Nothing observed yet.** Startup, health timing, memory, the extracted size and the real store list are all unobserved, and the arm64 image was checked only on the registry.
+- **Nothing observed yet (superseded for empty startup, 2026-12-27).** See [First runtime observation](#first-runtime-observation-2026-12-27) below; populated stores (users, uploads, Chroma segments, chats) remain unobserved until P05.
 - **Network isolation not verified.** The container sits on Compose's default network, which can reach the internet. The offline settings remove the calls the source shows, but nothing blocks others. The browser may also load outside resources. Do not claim isolation without testing it.
 - **Unverified behaviour from the source.** It is assumed, not tested, that `ENABLE_PERSISTENT_CONFIG=false` and the first-admin signup behave as the source suggests.
 - **Health timing.** The health-check timing and the 3g memory limit are guesses.
@@ -215,3 +215,18 @@ python3 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/o
 - **Pin.** The version is provisional. When it becomes the pin, [Java inputs](../../../../docs/java1/three-apps-and-fides.md) needs the version and store inventory, written by Java 1 with ML 1.
 - **Runs as root.** The image runs as root, as published; no extra hardening has been tested.
 - **No controlled embedder yet.** The controlled embedding endpoint and its connectivity are a later step.
+
+## First runtime observation (2026-12-27)
+
+Observed on a single empty disposable deployment (`ml1-open-webui`, commit `d613a37`, macOS 27.0 arm64, Docker Desktop `29.3.1` with `io.containerd.snapshotter.v1`; run record [`open-webui-p02-001`](../../../../experiments/ml1/open-webui-p02-001/run.yaml), research log [`ML1-014`](../../../../docs/ml1/research-log.md)). No users, uploads, canaries or deletions were run.
+
+- **Measured resources:** pull `156.24 s` (compressed download `1.494 GB`; `docker image inspect .Size` `1,484,165,769` B compressed content size); Docker-reported storage `5.84 GB` image (tag shown as `<none>` when pulled by digest), `278.1 MB` volume (`87` files + `30` symlinks), `59.23 MB` writable layer; `Docker.raw` allocation increased `+5.75 GiB` (`4.10 -> 9.85 GiB`); host free space fell `8.03 GiB` (`17.68 -> 9.66 GiB`, `8.02 GiB` using rounded endpoints). The remaining `~2.28 GiB` host difference is unexplained and is **not** attributed to Open WebUI. Startup `21.66 s`; idle RAM `710 MiB / 3 GiB`.
+- **Verified versions and models:** `chromadb 1.5.9`, `sentence-transformers 5.5.1`, `torch 2.9.1+cpu`, `faster-whisper 1.2.1`, `tiktoken 0.13.0`, `fastapi 0.136.3`, `uvicorn 0.54.0`, SQLite `3.46.1`, Python `3.12.16`. Built-in models (`all-MiniLM-L6-v2`, `bge-micro-v2`, `faster-whisper-base`, `tiktoken`) are present in `cache/`; startup loaded `all-MiniLM-L6-v2` offline with no downloads.
+- **Verified stores (empty instance):**
+  - `webui.db` (`876,544` B, **WAL mode**, `-shm` `32,768` B and `-wal` `0` B still present after clean stop): 55 tables, `alembic_version=1`, `config=0` (consistent with `ENABLE_PERSISTENT_CONFIG=false`, though an empty `config` table alone does not independently prove all effective settings), all 54 data tables 0 rows (including `chat_message`).
+  - `vector_db/chroma.sqlite3` (`188,416` B, **rollback journal**, no side files): 21 tables, 0 collections, no segment folders yet.
+  - `uploads/`: empty directory (0 files).
+  - `cache/`: 83 regular files (`277.0 MB`) and 30 HF snapshot symlinks (skipped by `store_probe.py`).
+- **Checks and helper safety:** live `health`/`db health`/`readiness`/`version` (`0.13.5`)/`identity` (`40/40`) passed; live `evidence` exit `0` (`warn`, `absence_claims.supported: false`). Clean stop (`ExitCode 0`): `docker ps --all --no-trunc --filter volume=ml1-open-webui_data` **listed the stopped container**, stopped `identity` passed `39/39` (`State.Health.Status` became `"unhealthy"` after stop; `NetworkSettings.Ports` became `{}`), quiesced `inventory` exit `0` (`complete`, `quiesced`, `absence_claims.supported: true` **only within the inspected itemized scope of `ml1-open-webui_data`**, `not_itemized_areas: ["cache"]`), quiesced `evidence` exit `3` (HTTP endpoints unreachable while stopped). All 117 volume entries matched (size, mtime_ns, SHA-256 of non-`cache/` files) before and after `inventory`.
+- **Unexpected log/layer notes:** startup logged an Ollama reachability probe (`host.docker.internal` ports 11434 and 12434 unreachable) despite `ENABLE_OLLAMA_API=false` (cause not established), plus `WARNING: CORS_ALLOW_ORIGIN IS SET TO '*'`. `docker diff` (4,035 lines) showed only Python bytecode/dir metadata plus `/tmp/open-webui-flkzfkc4` (purpose not inspected) outside `__pycache__`; no `.webui_secret_key` was written outside the volume.
+- **Not claimed / not yet verified:** this empty-instance check does not establish successful deletion, complete network isolation, complete `cache/` coverage, absence of user data outside inspected stores, custom embedding endpoint integration, populated store layouts, or a final team-approved pin. Container left stopped with its volume preserved.
