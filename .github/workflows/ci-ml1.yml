@@ -104,6 +104,16 @@ jobs:
             exit 1
           fi
 
+      # Offline: synthetic filesystem and SQLite fixtures only. No Docker, network or real snapshots.
+      - name: Scanner tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s ml/apps-audit/scanners -v 2>&1 | tee "$RUNNER_TEMP/ml1-scanners.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-scanners.log"; then
+            echo "::error::No tests ran in ml/apps-audit/scanners"
+            exit 1
+          fi
+
       - name: Repository layout
         timeout-minutes: 2
         run: python scripts/prepare-layout.py
