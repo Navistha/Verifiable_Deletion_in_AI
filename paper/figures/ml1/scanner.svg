@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>How the scanner will check a snapshot</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">PROPOSED METHOD</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">How the scanner will check a snapshot</text>
+<rect x="40" y="111" width="920" height="82" rx="9" fill="#e6f4f1"/>
+<text x="500" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Stopped application snapshot and verified marker registry</text>
+<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Keep the registry outside the scanned files.</text>
+<path d="M262 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="225" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Raw bytes</text>
+<text x="262" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Search files, journals and segments.</text>
+<rect x="516" y="225" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Logical records</text>
+<text x="738" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Query SQLite copies with side files.</text>
+<path d="M262 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="339" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Count exact matches</text>
+<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Record unreadable files and exclusions.</text>
+<rect x="516" y="339" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Link records to documents</text>
+<text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Check Chroma text and vector records.</text>
+<path d="M262 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="453" width="920" height="82" rx="9" fill="#e6f4f1"/>
+<text x="500" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Report hits and coverage separately for each store</text>
+<text x="500" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Keep unknown counts blank. Flag any match for the never-uploaded marker.</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">A scan can find a marker even when some files could not be read.</text>
+</svg>

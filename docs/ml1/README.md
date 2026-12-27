@@ -16,6 +16,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 - [Fides compatibility check](../../scripts/ml1/README.md#fides-compatibility-check)
 - [Automated checks (CI)](../../scripts/ml1/README.md#automated-checks-ci)
 - [Paper assembly](../../paper/build/README.md)
+- [Paper records and figures](../../paper/figures/ml1/README.md)
 - [Reproduction](../../scripts/clean-clone/README.md)
 
 ## Where your outputs belong

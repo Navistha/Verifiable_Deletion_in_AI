@@ -1,1 +1,4 @@
 citation_key,source_url_or_doi,claim,location_in_source,verified_on,checked_by
+ml1SQLiteWAL,https://sqlite.org/wal.html,Committed changes can reside in the WAL before checkpointing transfers them to the main database.,2. How WAL Works,2026-12-27,
+ml1SQLiteFTS5,https://www.sqlite.org/fts5.html,Default content-storing FTS5 tables keep column values in a backing content table. External-content and contentless tables differ.,9.4 The Table Contents,2026-12-27,
+ml1Carlini2019SecretSharer,https://www.usenix.org/conference/usenixsecurity19/presentation/carlini,Prior work measures unintended memorization in neural networks. Our pilot measures storage traces and makes no model memorization claim.,Abstract,2026-12-27,

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>Separating restart effects from deletion</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">PROPOSED METHOD</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Separating restart effects from deletion</text>
+<rect x="40" y="111" width="920" height="82" rx="9" fill="#e6f4f1"/>
+<text x="500" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Preserve the populated baseline</text>
+<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Verify two isolated copies from the same stopped state.</text>
+<path d="M262 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="225" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Control copy</text>
+<text x="262" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Start and sign in as the target user.</text>
+<rect x="516" y="225" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Deletion copy</text>
+<text x="738" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Start and sign in as the target user.</text>
+<path d="M262 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="339" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Wait without deleting</text>
+<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Match timing and observation steps.</text>
+<rect x="516" y="339" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Delete the target file</text>
+<text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Record the API response and timing.</text>
+<path d="M262 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="453" width="920" height="82" rx="9" fill="#e6f4f1"/>
+<text x="500" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Stop both copies and scan with the same scanner revision</text>
+<text x="500" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Compare each with the baseline, then compare the two branches.</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Check the retained file in both copies. Keep the negative control outside the application.</text>
+</svg>
