@@ -1,0 +1,177 @@
+# ML 1 · Nehal. P05A: first controlled populated Open WebUI v0.13.5 baseline (NO deletion).
+# Research log ML1-015. Seed, raw markers, synthetic credentials, tokens and raw documents stay
+# strictly in ignored local storage (mode 0600/0700). Provisional candidate only; B11 remains open.
+owner: ml1
+run_id: open-webui-p05a-001
+git_commit: 3d60dc56810f236d0fedd92f3e0f68f21fd771a0  # HEAD plus uncommitted P05A files below
+command: >-
+  docker compose --env-file ml/apps-audit/deployments/open-webui/.env
+  -f ml/apps-audit/deployments/open-webui/compose.yaml up -d --wait;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py health;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py version;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py identity;
+  python3.11 ml/apps-audit/deployments/openwebui_seed.py
+  --registry shared/ml1/canaries/open-webui-p05a-001.json
+  --private-dir shared/ml1/open-webui/open-webui-p05a-001-seed
+  --run-id open-webui-p05a-001 --json;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/open-webui/open-webui-p05a-001-live;
+  docker compose --env-file ml/apps-audit/deployments/open-webui/.env
+  -f ml/apps-audit/deployments/open-webui/compose.yaml stop;
+  python3.11 ml/apps-audit/deployments/openwebui_check.py evidence --out shared/ml1/open-webui/open-webui-p05a-001-quiesced
+configuration:
+  date_utc: "2026-12-27"
+  timestamps_utc:
+    registry_created: "2026-12-27T08:16:53Z"
+    container_started: "2026-12-27T08:17:40Z"
+    container_healthy: "2026-12-27T08:17:56Z"
+    seed_started: "2026-12-27T08:18:18Z"
+    seed_finished: "2026-12-27T08:18:21Z"
+    live_evidence: "2026-12-27T08:18:35Z"
+    container_stopped: "2026-12-27T08:19:11Z to 2026-12-27T08:19:13Z"
+    quiesced_evidence: "2026-12-27T08:19:14Z"
+  status: populated baseline verified on provisional candidate (no deletion performed; B11 open)
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  project: ml1-open-webui
+  service: open-webui
+  volume: ml1-open-webui_data -> /app/backend/data
+  host_binding: 127.0.0.1:8310 -> 8080/tcp  # provisional port inside ML1 block 8300-8399
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  seeding_design:
+    accounts_created: {admin: 1, ordinary_user: 2}  # separate identities; role="user" for planted docs
+    documents_uploaded: {target: 1, retained: 1, negative_control_sent: 0}
+    knowledge_collections_created: 0
+    knowledge_reason: "USER_PERMISSIONS_WORKSPACE_KNOWLEDGE_ACCESS defaults to false in v0.13.5; standalone upload indexes into file-{id} without altering permissions or assigning admin ownership"
+    upload_mode: "POST /api/v1/files/?process=true&process_in_background=false (text/plain; utf-8; lf)"
+    chunking_defaults_from_source: {CHUNK_SIZE: 1024, CHUNK_OVERLAP: 100}
+    embedder_effective_via_api: {RAG_EMBEDDING_ENGINE: "", RAG_EMBEDDING_MODEL: "sentence-transformers/all-MiniLM-L6-v2", RAG_EMBEDDING_BATCH_SIZE: 1, ENABLE_ASYNC_EMBEDDING: true, external_keys_set: false}
+    delete_requests_sent: 0
+    final_container_state: "Exited (0), populated volume preserved"
+  script_sha256:
+    # Historically executed revisions (preserved privately; do NOT replace with post-run fixes).
+    openwebui_seed_py: 5c34fc4bd1f28cec3f7cba858b718b448a2fc50ca03ea25b2a47b21f72faece5
+    test_openwebui_seed_py: f86ad5f4cf47460bd0b7739480836340548b9e7fbfd6ae158fc0ddf8588d54d9
+post_run_corrections:
+  research_log: "ML1-016, ML1-017"
+  executed_against_live_app: false  # offline regression tests only; original P05A run used script_sha256 above
+  corrected_script_sha256:
+    openwebui_seed_py: 524e5968fc022ee66ea915deeb65978d956ba842ac21875b04cc11a50c1e372c
+    test_openwebui_seed_py: c36c353634bf3ca1e693e14d7bbac1f39592cac5d9a0bbef2b66fc79c6660732
+  summary: "Round 2 (ML1-016): seven post-review fixes (embedding config guard, strict empty-store check, endpoint-specific 404/403 isolation rejecting 401, separate meta.file_hash vs file.hash and non-null error rejection, granular partial-failure counts, complete retrieval/isolation coverage); 7/7 original defects caught on isolated scratch copy. Round 3 (ML1-017): fail-closed upload outcome classification (HTTP 5xx, 408, 409, 413, 3xx, unexpected 2xx, malformed acknowledgements, and ambiguous transport errors classified as uncertain with reconciliation_required=true and no retry; rejected reserved for bad_url, connection_refused, and verified pre-persistence HTTP statuses), 65-char SHA-256 transcription typo fixed from programmatically computed bytes, and 64-hex SHA-256 format check added (30 offline tests; offline-tested only)."
+seed: null  # fresh private seed stored only in ignored shared/ml1/canaries/open-webui-p05a-001.json (mode 0600)
+versions:
+  os: macOS arm64 (Apple M4, 16.0 GiB RAM)
+  python_host_primary: 3.11.15
+  python_host_matrix: 3.13.7
+  docker_server: 29.3.1 (linux/aarch64, overlayfs, io.containerd.snapshotter.v1, 10 CPUs, 7.65 GiB VM RAM)
+  open_webui: 0.13.5
+  chromadb: 1.5.9
+  sentence_transformers: 5.5.1
+  torch: 2.9.1+cpu
+  embedding_model_snapshot: 1110a243fdf4706b3f48f1d95db1a4f5529b4d41
+  sqlite_library_in_container: 3.46.1
+inputs:
+  - shared/ml1/canaries/open-webui-p05a-001.json  # ignored (mode 0600); records_sha256 17572d130134759e531945249088f0b3e03e052cea5433428df3df16043d2575; counts {target: 1, retained: 1, negative_control: 1}
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/inputs/doc-0b3a21ef-b641-5354-86b1-532f1340c8e8.txt  # target; 494 B, 59 words, 6 lines, sha256 c3ac2d70918f496f7112922ac0b92b79af65c489090251fb9013180203bfd2ef
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/inputs/doc-f4271a2c-955e-51e1-bb4e-25d20451b146.txt  # retained; 495 B, 61 words, 6 lines, sha256 68ab95af27b591fb10b8daec3eb9604447f87c83a8cb6ac1ae0161845afd201a
+canary_hashes:
+  target: {canary_id: cc518034-db4e-5ab7-a1ee-9cb5e0b79c94, marker_sha256: 470015d2943f6f4601439b6c6c930c6833c7fb6f09154660e40fe3c794011be3, all_minilm_tokens: 28, tiktoken_cl100k_tokens: 26}
+  retained: {canary_id: b3bde395-c3b3-5432-8073-4490ab925ae6, marker_sha256: 8b6058ee4e2ad3ed07622e6439fba77e784c4bb6dfbd6ac886763721885d6f13, all_minilm_tokens: 25, tiktoken_cl100k_tokens: 21}
+  negative_control: {canary_id: e7174344-91d1-55a6-a76e-b2ebae06c3d4, marker_sha256: d2148c0046767d726c45cbf41e272400722b525b49af077b36ff8aec07e7c47a, all_minilm_tokens: 25, tiktoken_cl100k_tokens: 21}
+results:
+  - shared/ml1/open-webui/open-webui-p05a-001-live/  # MANIFEST.sha256 1a6012c36b2d8deb174ace4be3a1ae27275d5c4e9b58ade45c0415a442a1c94a
+  - shared/ml1/open-webui/open-webui-p05a-001-quiesced/  # MANIFEST.sha256 72903b451ca8515d8c51913c98fcc89e1565eb7af0510ba9fc404ce75c2a6e60
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/seed-summary.json  # sha256 433031d0c9b9a391124a8b95996a5555876f2460d6c30ea73af954193963b060
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json  # private append-only mappings; sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  - shared/ml1/open-webui/open-webui-p05a-001-copy/  # private quiesced non-cache copy exported read-only via tar (mode 0700)
+measurements:
+  resources:
+    startup_seconds: 15.83  # healthy at 15.6 s
+    ram_idle_pre_seed_mib: 681.3
+    ram_post_seed_mib: 703.0
+    mem_limit_gib: 3
+    host_free_kib: {before_start: 10100412, after_seed: 9905452, after_stop: 9891492}
+    host_free_gib: {before_start: 9.63, after_seed: 9.45, after_stop: 9.43}
+    docker_raw_512b_blocks: {before_start: 20656776, after_stop: 20660088}
+    docker_raw_increase_mib: 1.62
+    volume_bytes: {empty_p02: 278143499, populated_p05a: 278633016, delta: 489517}
+    volume_files: {empty_p02: 87, populated_p05a: 97, delta: 10}
+    volume_symlinks: {empty_p02: 30, populated_p05a: 30}
+    writable_layer_mb: {empty_p02: 59.23, populated_p05a: 60.2}
+  api_checks:
+    pre_seed_health_version_identity: pass (40/40)
+    target_file_id: b15ea3f3-cea3-40eb-bc0a-596c28358c16
+    target_collection: file-b15ea3f3-cea3-40eb-bc0a-596c28358c16
+    target_chunk_id: 72e6d476-c80e-4064-a1f4-e9a1b19134bb
+    target_query_distance: 0.8316790759563446
+    retained_file_id: a5269aa9-4532-4bde-9247-791ce084107e
+    retained_collection: file-a5269aa9-4532-4bde-9247-791ce084107e
+    retained_chunk_id: b6afdfae-27ff-4940-a006-58793adb9896
+    retained_query_distance: 0.782161146402359
+    cross_user_isolation: {file_get_denied_status: 404, collection_query_denied_status: 403, both_directions: true}
+    live_evidence: "exit 0 (overall warn, completeness complete, snapshot live, absence_claims supported false, identity 40/40)"
+    quiesced_evidence: "exit 3 expected (HTTP unreachable while stopped, identity 39/39, completeness complete, snapshot quiesced, absence_claims supported true within itemized scope only, not_itemized_areas [cache])"
+  empty_vs_populated_sqlite:
+    webui_db_mode: "ro (with -shm and -wal present)"
+    webui_db_table_diffs: {auth: "0 -> 3", file: "0 -> 2", user: "0 -> 3"}
+    webui_db_unchanged_key_tables: {alembic_version: 1, config: 0, knowledge: 0, knowledge_file: 0, chat: 0, chat_message: 0}
+    chroma_table_diffs: {acquire_write: "1 -> 2", collection_metadata: "0 -> 2", collections: "0 -> 2", embedding_fulltext_search: "0 -> 2", embedding_fulltext_search_content: "0 -> 2", embedding_fulltext_search_data: "2 -> 4", embedding_fulltext_search_docsize: "0 -> 2", embedding_fulltext_search_idx: "0 -> 2", embedding_metadata: "0 -> 22", embeddings: "0 -> 2", embeddings_queue: "0 -> 2", max_seq_id: "0 -> 2", segments: "0 -> 4"}
+    chroma_collections: [{name: file-b15ea3f3-cea3-40eb-bc0a-596c28358c16, dim: 384, embeddings: 1}, {name: file-a5269aa9-4532-4bde-9247-791ce084107e, dim: 384, embeddings: 1}]
+  independent_marker_observations:
+    # Raw byte counts vs logical row/document matches on private quiesced copy (cache scanned read-only in-place).
+    uploads_target_file: {bytes: 494, sha256_matches_upload: true, raw_hits: {target: 1, retained: 0, negative_control: 0}}
+    uploads_retained_file: {bytes: 495, sha256_matches_upload: true, raw_hits: {target: 0, retained: 1, negative_control: 0}}
+    webui_db_main_file: {bytes: 876544, raw_hits: {target: 0, retained: 0, negative_control: 0}}
+    webui_db_shm: {bytes: 32768, raw_hits: {target: 0, retained: 0, negative_control: 0}}
+    webui_db_wal: {bytes: 127752, raw_hits: {target: 10, retained: 4, negative_control: 0}}
+    webui_db_logical_file_data: {target: 1, retained: 1, negative_control: 0}
+    chroma_sqlite3_raw: {bytes: 212992, raw_hits: {target: 5, retained: 4, negative_control: 0}}
+    chroma_sqlite3_logical:
+      embedding_metadata_string_value: {target: 1, retained: 1, negative_control: 0}
+      embedding_fulltext_search_fts5_virtual_view: {target: 1, retained: 1, negative_control: 0}  # virtual view backed by _content.c0 (not a separate physical copy)
+      embedding_fulltext_search_content_c0: {target: 1, retained: 1, negative_control: 0}
+      embeddings_queue_metadata: {target: 1, retained: 1, negative_control: 0}
+      embeddings_queue_vectors: {rows: 2, encoding: FLOAT32, bytes_each: 1536, dim: 384}
+    chroma_hnsw_segment_dirs: {count: 2, data_level0_bin_bytes_each: 167600, data_level0_bin_nonzero_bytes: 0, header_bin_nonzero: 27, length_bin_nonzero: [138, 181], link_lists_bin_bytes: 0, raw_hits: {target: 0, retained: 0, negative_control: 0}}
+    chroma_1_5_9_client_on_disposable_copy: {collections: 2, dim: 384, space: cosine, l2_norm_each: 1.0, pairwise_cosine_target_vs_retained: 0.255678, doc_hits: {target: 1, retained: 1, negative_control: 0}}
+    cache_in_place_scan: {files: 83, bytes: 277045771, symlinks: 30, raw_hits: {target: 0, retained: 0, negative_control: 0}, full_sha256_compared: false}
+    container_logs: {lines: 100, hidden_values_found: 0, outbound_http_logged: false, ollama_probe_logged: true}
+  volume_integrity_and_leaks:
+    volume_unchanged_after_export_and_cache_scan: true  # 127/127 entries: size+mtime_ns (all); SHA-256 (non-cache only); link targets (30 symlinks)
+    docker_diff_lines: 4116
+    docker_diff_non_pyc_added: [/tmp/perf-1.map, /tmp/open-webui-flkzfkc4, /tmp/open-webui-fypis5ec]
+    audit_log_created: false  # AUDIT_LOG_LEVEL=NONE by default
+    secret_file_outside_volume: false
+    seed_metadata_and_evidence_leaks: 0  # covers live/, quiesced/, seed-summary.json, mappings.json, seed-state.jsonl ONLY; seed/inputs/*.txt intentionally contain planted markers (0 neg hits), and credentials.json holds synthetic auth creds
+  measurement_provenance:
+    reusable_committed_scripts: "openwebui_check.py, store_probe.py, deploycheck.py, canaries/registry.py, canaries/generator.py"
+    reusable_new_scripts: "openwebui_seed.py (executed rev 5c34fc4b...ece5; later hardened in ML1-016)"
+    temporary_inline_commands: "volume tar export & before/after snap_volume, raw-byte scans, SQLite clone queries, chromadb 1.5.9 client read & cosine, offline tokenization, in-place cache/ scan, log leak check"
+    manual_cli_observations: "docker compose startup/stop timing, docker stats, docker system df -v, docker diff, df -k, Docker.raw ls -ls"
+  ollama_probe_root_cause: "Verified in v0.13.5 source (open_webui/config.py:241-281): when OLLAMA_BASE_URL is unset/default, _resolve_ollama_base_url opens TCP probes to host.docker.internal:11434 and :12434 at import time without checking ENABLE_OLLAMA_API. No HTTP request or data payload is sent."
+limitations: >-
+  Baseline insertion only (P05A); NO deletion was performed and NO deletion effectiveness is claimed.
+  Two major storage behaviors affect future scanning: (1) main webui.db (876,544 B) held 0 raw UTF-8 marker
+  hits while webui.db-wal (127,752 B) held 10 target / 4 retained raw hits after clean ExitCode 0 stop, and
+  mode=ro (reading DB+WAL together) returned auth=3, file=2, user=3 with 1 marker hit each in file.data;
+  webui.db alone was NOT opened immutable=1, so non-marker rows (e.g. user, auth) were not independently
+  confirmed absent from webui.db — any scan ignoring -wal or using immutable=1 risks missing live marker data;
+  (2) for this one-vector-per-collection configuration, Chroma 1.5.9 kept both 384-dim FLOAT32 vectors (1,536 B)
+  and metadata JSON in chroma.sqlite3 embeddings_queue while both HNSW data_level0.bin files remained all zeros
+  (167,600 B); multi-vector flush behaviour was not tested. In chroma.sqlite3, embedding_fulltext_search is an
+  FTS5 virtual view backed by embedding_fulltext_search_content.c0 (3 distinct logical SQLite storages, not 4
+  independent physical copies). Raw byte hit asymmetries (webui.db-wal 10 vs 4; chroma.sqlite3 5 vs 4) are
+  unverified storage-layer frame/page hypotheses, not extra logical records. cache/ comparison checked file
+  count (83), total bytes (277,045,771 B), sizes, timestamps, 30 symlink targets, and 0 marker hits — NOT
+  byte-for-byte SHA-256 equality of model weight files (unchanged counts do not prove unchanged contents).
+  seed/inputs/*.txt intentionally hold planted plaintext documents (0 negative-control hits); leak count 0
+  applies strictly to live/, quiesced/, seed-summary.json, mappings.json, and seed-state.jsonl. Inspected
+  scope covers uploads/, webui.db*, vector_db/, cache/ marker scan, and 100 log lines; uninspected items are
+  /tmp/open-webui-{flkzfkc4,fypis5ec}, /tmp/perf-1.map, packet-level bridge egress, WAL frame headers, SQLite
+  freelist pages, full cache/ weight hashes, and knowledge collections (workspace.knowledge disabled by default).
+  Marker strings split into 21-28 subword tokens under all-MiniLM-L6-v2 and cl100k_base (never 1 token).
+  Existence of vectors does not imply recoverable text. Experimental deletion readiness (P05B) remains
+  conditional on a reusable tested read-only scanner, matched restart-control and deletion branches from a
+  preserved baseline, and source verification of DELETE /api/v1/files/{id} (routers/files.py:1058+).
+  Provisional candidate only (B11, B07 open).
