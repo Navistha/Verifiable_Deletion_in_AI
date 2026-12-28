@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 770" width="1000" height="770">
+<title>Normal DELETE /api/v1/files/{id} Execution Order</title>
+<rect x="0" y="0" width="1000" height="770" rx="9" fill="white"/>
+<text x="40" y="34" text-anchor="start" font-family="DejaVu Sans" font-size="16" font-weight="700" fill="#00695c">SOURCE-DERIVED   /   NOT YET EXECUTED   /   OPEN WEBUI v0.13.5</text>
+<text x="40" y="74" text-anchor="start" font-family="DejaVu Sans" font-size="28" font-weight="700" fill="#112d41">Normal DELETE /api/v1/files/{id} Execution Order</text>
+<rect x="40" y="95" width="22" height="16" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.5"/>
+<text x="70" y="108" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#112d41">Sequential inline / awaited</text>
+<rect x="270" y="95" width="22" height="16" rx="8" fill="#edf3fa" stroke="#235895" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="300" y="108" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#112d41">Conditional (0x standalone)</text>
+<rect x="508" y="95" width="22" height="16" rx="8" fill="#fdf5e6" stroke="#8a5300" stroke-width="1.5" stroke-dasharray="4,3"/>
+<text x="538" y="108" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#112d41">Unawaited background task</text>
+<rect x="736" y="95" width="22" height="16" rx="8" fill="#e9edf2" stroke="#112d41" stroke-width="2.2"/>
+<text x="766" y="108" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#112d41">HTTP response boundary</text>
+<rect x="40" y="132" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="155" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">1. Auth &amp; verified user  (utils/auth.py:398, 573)</text>
+<text x="56" y="177" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">JWT / cookie; role in {&#x27;user&#x27;, &#x27;admin&#x27;}. Missing/invalid -&gt; HTTP 401.</text>
+<path d="M337 190V208m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="208" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="231" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">2. File lookup &amp; write check  (routers/files.py:1061-1069)</text>
+<text x="56" y="253" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">get_file_by_id + owner/admin/write check. Missing/denied -&gt; HTTP 404.</text>
+<path d="M337 266V284m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="284" width="594" height="58" rx="8" fill="#edf3fa" stroke="#235895" stroke-width="1.7" stroke-dasharray="6,4"/>
+<text x="56" y="307" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#235895">3. Conditional KB unlink loop  (routers/files.py:1071-1081)</text>
+<text x="56" y="329" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">Per linked KB: unlink + vector delete (0x for standalone P05A).</text>
+<path d="M337 342V360m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="360" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="383" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">4. SQLite row delete &amp; commit FIRST  (models/files.py:452-460)</text>
+<text x="56" y="405" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">DELETE FROM file; separate session; err -&gt; HTTP 400.</text>
+<path d="M337 418V436m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="436" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="459" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">5. Local file remove, thread  (storage/provider.py:63-87)</text>
+<text x="56" y="481" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">os.remove(uploads/...); missing -&gt; warn; err -&gt; HTTP 400.</text>
+<path d="M337 494V512m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="512" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="535" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">6. Vector-store delete call, thread  (routers/files.py:1087)</text>
+<text x="56" y="557" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">ASYNC_VECTOR_DB_CLIENT.delete(file-{id}); effect unverified.</text>
+<path d="M337 570V588m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="588" width="594" height="58" rx="8" fill="#e6f4f1" stroke="#00695c" stroke-width="1.6"/>
+<text x="56" y="611" text-anchor="start" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#00695c">7. Dispatch file.deleted event  (events.py:1275-1301)</text>
+<text x="56" y="633" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">Awaits orchestrator; SocketSession &amp; Notification sinks are no-ops.</text>
+<path d="M337 646V664m-5 -6l5 6 5 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="664" width="594" height="58" rx="8" fill="#e9edf2" stroke="#112d41" stroke-width="2.4"/>
+<text x="337" y="687" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">8. HTTP 200 OK  ·  {&quot;message&quot;: &quot;File deleted successfully&quot;}</text>
+<text x="337" y="709" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#5a6b78">routers/files.py:1102  ·  API status != app ops != physical erasure.</text>
+<path d="M634 161H672m-6 -5l6 5 -6 5" stroke="#8a5300" fill="none" stroke-width="1.8" stroke-dasharray="5,4"/>
+<rect x="672" y="132" width="288" height="58" rx="8" fill="#fdf5e6" stroke="#8a5300" stroke-width="1.6" stroke-dasharray="5,4"/>
+<text x="686" y="155" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#8a5300">Unawaited task (auth.py:485)</text>
+<text x="686" y="177" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">update_last_active_by_id (-wal)</text>
+<rect x="672" y="512" width="288" height="58" rx="8" fill="#f6f8fa" stroke="#5a6b78" stroke-width="1.4" stroke-dasharray="2,3"/>
+<text x="686" y="535" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#5a6b78">Runtime effect unverified</text>
+<text x="686" y="557" text-anchor="start" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">To be tested in Step F (hypothesis H3)</text>
+<path d="M634 617H672m-6 -5l6 5 -6 5" stroke="#8a5300" fill="none" stroke-width="1.8" stroke-dasharray="5,4"/>
+<rect x="672" y="588" width="288" height="58" rx="8" fill="#fdf5e6" stroke="#8a5300" stroke-width="1.6" stroke-dasharray="5,4"/>
+<text x="686" y="611" text-anchor="start" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#8a5300">2 unawaited tasks (events.py)</text>
+<text x="686" y="633" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#112d41">EventFunction (:1252) &amp; Webhook</text>
+<text x="500" y="748" text-anchor="middle" font-family="DejaVu Sans" font-size="13.5" font-weight="400" fill="#5a6b78">Source: commit 926f826e (v0.13.5). Runtime deletion NOT executed; hypotheses H1-H5 await Step F.</text>
+</svg>

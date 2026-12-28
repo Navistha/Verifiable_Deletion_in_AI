@@ -132,6 +132,119 @@ def observed():
           "Source  ·  open-webui-p05a-001   /   Stopped instance   /   Selected files only")
 
 
+def native_delete_flow():
+    """Sequential source-derived call flow of DELETE /api/v1/files/{id} (v0.13.5)."""
+    title = "Normal DELETE /api/v1/files/{id} Execution Order"
+    status = "SOURCE-DERIVED   /   NOT YET EXECUTED   /   OPEN WEBUI v0.13.5"
+    note = "Source: commit 926f826e (v0.13.5). Runtime deletion NOT executed; hypotheses H1-H5 await Step F."
+
+    def styled_box(x, y, w, h, fill, stroke, dash=None, sw=1.8):
+        extra = f' stroke-dasharray="{dash}"' if dash else ""
+        return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{fill}" '
+                f'stroke="{stroke}" stroke-width="{sw}"{extra}/>')
+
+    def down_arrow(x, y1, y2, color=INK):
+        return (f'<path d="M{x} {y1}V{y2}m-5 -6l5 6 5 -6" '
+                f'stroke="{color}" fill="none" stroke-width="2"/>')
+
+    def right_dashed(x1, x2, y, color=AMBER):
+        return (f'<path d="M{x1} {y}H{x2}m-6 -5l6 5 -6 5" '
+                f'stroke="{color}" fill="none" stroke-width="1.8" stroke-dasharray="5,4"/>')
+
+    # Legend (y=92..114)
+    body = [
+        styled_box(40, 95, 22, 16, "#e6f4f1", GREEN, sw=1.5),
+        label(70, 108, "Sequential inline / awaited", 13, INK, 400, "start"),
+        styled_box(270, 95, 22, 16, "#edf3fa", BLUE, dash="4,3", sw=1.5),
+        label(300, 108, "Conditional (0x standalone)", 13, INK, 400, "start"),
+        styled_box(508, 95, 22, 16, "#fdf5e6", AMBER, dash="4,3", sw=1.5),
+        label(538, 108, "Unawaited background task", 13, INK, 400, "start"),
+        styled_box(736, 95, 22, 16, "#e9edf2", INK, sw=2.2),
+        label(766, 108, "HTTP response boundary", 13, INK, 400, "start"),
+    ]
+
+    steps = [
+        ("1. Auth & verified user  (utils/auth.py:398, 573)",
+         "JWT / cookie; role in {'user', 'admin'}. Missing/invalid -> HTTP 401.",
+         "inline"),
+        ("2. File lookup & write check  (routers/files.py:1061-1069)",
+         "get_file_by_id + owner/admin/write check. Missing/denied -> HTTP 404.",
+         "inline"),
+        ("3. Conditional KB unlink loop  (routers/files.py:1071-1081)",
+         "Per linked KB: unlink + vector delete (0x for standalone P05A).",
+         "cond"),
+        ("4. SQLite row delete & commit FIRST  (models/files.py:452-460)",
+         "DELETE FROM file; separate session; err -> HTTP 400.",
+         "inline"),
+        ("5. Local file remove, thread  (storage/provider.py:63-87)",
+         "os.remove(uploads/...); missing -> warn; err -> HTTP 400.",
+         "inline"),
+        ("6. Vector-store delete call, thread  (routers/files.py:1087)",
+         "ASYNC_VECTOR_DB_CLIENT.delete(file-{id}); effect unverified.",
+         "inline"),
+        ("7. Dispatch file.deleted event  (events.py:1275-1301)",
+         "Awaits orchestrator; SocketSession & Notification sinks are no-ops.",
+         "inline"),
+        ("8. HTTP 200 OK  ·  {\"message\": \"File deleted successfully\"}",
+         "routers/files.py:1102  ·  API status != app ops != physical erasure.",
+         "resp"),
+    ]
+
+    x, w, h, gap = 40, 594, 58, 18
+    cx = x + w // 2
+    y0 = 132
+    for i, (head, detail, kind) in enumerate(steps):
+        y = y0 + i * (h + gap)
+        if kind == "inline":
+            body += [styled_box(x, y, w, h, "#e6f4f1", GREEN, sw=1.6),
+                     label(x + 16, y + 23, head, 14, GREEN, 700, "start"),
+                     label(x + 16, y + 45, detail, 12, INK, 400, "start")]
+        elif kind == "cond":
+            body += [styled_box(x, y, w, h, "#edf3fa", BLUE, dash="6,4", sw=1.7),
+                     label(x + 16, y + 23, head, 14, BLUE, 700, "start"),
+                     label(x + 16, y + 45, detail, 12, INK, 400, "start")]
+        else:
+            body += [styled_box(x, y, w, h, "#e9edf2", INK, sw=2.4),
+                     label(cx, y + 23, head, 14, INK, 700),
+                     label(cx, y + 45, detail, 12, MUTED, 400)]
+        if i < len(steps) - 1:
+            body.append(down_arrow(cx, y + h, y + h + gap))
+
+    # Side callouts (x=672..960, w=288)
+    sx, sw_side = 672, 288
+    # Step 1 background task
+    y1 = y0
+    body += [
+        right_dashed(x + w, sx, y1 + h // 2, AMBER),
+        styled_box(sx, y1, sw_side, h, "#fdf5e6", AMBER, dash="5,4", sw=1.6),
+        label(sx + 14, y1 + 23, "Unawaited task (auth.py:485)", 13, AMBER, 700, "start"),
+        label(sx + 14, y1 + 45, "update_last_active_by_id (-wal)", 12, INK, 400, "start"),
+    ]
+    # Step 6 contrast note (dotted border, NO execution arrow!)
+    y6 = y0 + 5 * (h + gap)
+    body += [
+        styled_box(sx, y6, sw_side, h, "#f6f8fa", MUTED, dash="2,3", sw=1.4),
+        label(sx + 14, y6 + 23, "Runtime effect unverified", 13, MUTED, 700, "start"),
+        label(sx + 14, y6 + 45, "To be tested in Step F (hypothesis H3)", 11.5, MUTED, 400, "start"),
+    ]
+    # Step 7 background event sinks
+    y7 = y0 + 6 * (h + gap)
+    body += [
+        right_dashed(x + w, sx, y7 + h // 2, AMBER),
+        styled_box(sx, y7, sw_side, h, "#fdf5e6", AMBER, dash="5,4", sw=1.6),
+        label(sx + 14, y7 + 23, "2 unawaited tasks (events.py)", 13, AMBER, 700, "start"),
+        label(sx + 14, y7 + 45, "EventFunction (:1252) & Webhook", 12, INK, 400, "start"),
+    ]
+
+    height = 770
+    svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 ' + str(height) + '" width="1000" height="' + str(height) + '">',
+           f'<title>{escape(title)}</title>', box(0, 0, 1000, height, "white"),
+           label(40, 34, status, 16, GREEN, 700, "start"),
+           label(40, 74, title, 28, INK, 700, "start"), *body,
+           label(500, 748, note, 13.5, MUTED), '</svg>']
+    (OUT / "open-webui-native-delete.svg").write_text("\n".join(svg) + "\n", encoding="utf-8")
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
@@ -150,3 +263,4 @@ if __name__ == "__main__":
         [("Quiesced scan (36c2fb6) + cache/ & docker diff + T0/C1/D1", "C1 preserves target+retained. Never run qualify_baseline.py on D1; file loss != DB row loss.")]],
         "C1 measures combined non-delete effects. Sequential pilot (order confound noted); not yet executed.",
         head_size=19, detail_size=14, note_size=14)
+    native_delete_flow()
