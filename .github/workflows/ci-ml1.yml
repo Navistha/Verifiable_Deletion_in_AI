@@ -114,6 +114,16 @@ jobs:
             exit 1
           fi
 
+      # Offline: synthetic qualification-bundle fixtures only. No Docker, network, private files or real runs.
+      - name: P05C baseline qualification tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s experiments/ml1/open-webui-p05c-001 -v 2>&1 | tee "$RUNNER_TEMP/ml1-p05c-qualify.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-p05c-qualify.log"; then
+            echo "::error::No tests ran in experiments/ml1/open-webui-p05c-001"
+            exit 1
+          fi
+
       - name: Repository layout
         timeout-minutes: 2
         run: python scripts/prepare-layout.py

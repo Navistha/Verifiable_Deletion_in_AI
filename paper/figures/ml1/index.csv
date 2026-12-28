@@ -1,4 +1,5 @@
 figure_file,caption,source_run_id,plot_script,git_commit,section,checked_by
 p05a-markers.svg,Raw marker matches in selected files before deletion in one Open WebUI pilot. Each planted document had one logical file record.,open-webui-p05a-001,paper/figures/ml1/render.py,ff653b995da784d2c7e791dd972eb30b9a445983,Methods - pilot observations,
-scanner.svg,Proposed offline scan of file bytes and logical records with separate coverage reporting.,,paper/figures/ml1/render.py,ff653b995da784d2c7e791dd972eb30b9a445983,Methods - independent scans,
+p05c-store-matrix.svg,Populated pre-deletion store matrix across raw byte occurrences and distinct logical records from offline scanner validation (cache excluded as out of scope; no deletion).,open-webui-p05c-001,paper/figures/ml1/render.py,36c2fb6c28eaea54e12a3dd044bf797114dc43c1,Methods - baseline validation,
+scanner.svg,Implemented offline Open WebUI scanner v0 (evidence schema 2) validated against the preserved P05A non-cache copy (HNSW decoding and fresh Chroma API cross-check pending).,open-webui-p05c-001,paper/figures/ml1/render.py,36c2fb6c28eaea54e12a3dd044bf797114dc43c1,Methods - independent scans,
 restart-control.svg,Proposed paired restart and deletion comparison from one preserved baseline.,,paper/figures/ml1/render.py,ff653b995da784d2c7e791dd972eb30b9a445983,Methods - controls,

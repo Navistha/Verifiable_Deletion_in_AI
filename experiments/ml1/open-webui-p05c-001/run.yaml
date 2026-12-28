@@ -1,0 +1,187 @@
+# ML 1 · Nehal. P05 Step C: read-only validation of published scanner v0 (commit 36c2fb6)
+# against the preserved real Open WebUI v0.13.5 populated baseline copy (open-webui-p05a-001-copy).
+# Research log ML1-021. Offline snapshot validation only: NO Docker, NO deletion, NO control branches.
+owner: ml1
+run_id: open-webui-p05c-001
+git_commit: 074b0bca4eaba239b92bc3296ba921bc56d8c626  # HEAD (scanner commit 36c2fb6c28eaea54e12a3dd044bf797114dc43c1 byte-identical)
+published_scanner_commit: 36c2fb6c28eaea54e12a3dd044bf797114dc43c1
+command: >-
+  ml/apps-audit/.venv/bin/python ml/apps-audit/scanners/openwebui_scan.py
+  --snapshot shared/ml1/open-webui/open-webui-p05a-001-copy
+  --registry shared/ml1/canaries/open-webui-p05a-001.json
+  --mappings shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json
+  --run-id open-webui-p05c-001
+  --out shared/ml1/open-webui/open-webui-p05c-001-scan
+  --profile open-webui-pilot
+  --snapshot-kind quiesced_copy
+  --exclude-area cache
+  --chunk-size 65536
+  --max-file-bytes 0
+  --json;
+  ml/apps-audit/.venv/bin/python experiments/ml1/open-webui-p05c-001/qualify_baseline.py
+  --scan-dir shared/ml1/open-webui/open-webui-p05c-001-scan
+  --registry shared/ml1/canaries/open-webui-p05a-001.json
+  --mappings shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json
+  --expected-source-run-id open-webui-p05a-001
+  --expected-mappings-sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  --require-ownership-verification
+  --expected-excluded cache
+  --json
+configuration:
+  date_utc: "2026-12-27"
+  validation_procedure_frozen_before_scan_utc: "2026-12-27T10:30Z"
+  primary_scan_utc: "2026-12-27T10:33:03Z"
+  scanner_version: ml1-openwebui-scanner-v0
+  evidence_schema_format: ml1-scan-evidence
+  evidence_schema_version: 2  # internal ML1 format; NOT Contract 5 or 6
+  profile: open-webui-pilot
+  snapshot_kind: quiesced_copy
+  excluded_areas: [cache]
+  max_file_bytes: 0  # unbounded (no artificial truncation)
+  chunk_size_primary: 65536
+  repeat_runs:
+    # Repeatability checks on ONE preserved snapshot — NOT independent experimental replicates,
+    # and NOT counted in the planned 36 benchmark runs.
+    - {run_id: open-webui-p05c-001-r2, chunk_size: 65536, purpose: identical_config_repeatability_check}
+    - {run_id: open-webui-p05c-001-r3, chunk_size: 17, purpose: sub_marker_chunk_boundary_repeatability_check}
+  original_qualification_script_sha256:
+    # Preserved privately before Round-1 review corrections (ML1-022); do NOT overwrite.
+    qualify_baseline_py: 24fc365d2e99b341fe9c1dcceb77d302d5fa472041611425a201855f39c29320
+    test_qualify_baseline_py: 9defac2ff204bd501f6aac57966029c1f504d7d97fd1a44335805fe698fee116
+  scanner_script_sha256:
+    chroma_inspect.py: 494029f9bcb594ce78f09314a2eecdb12316c35a5fb37022e7cde9390baaef27
+    evidence.py: 5368c72501e20e759d0dfd5ab72243406b752cc2cedc50dd8ce3b0bd6f929e1d
+    openwebui_scan.py: e284eeac88db4787d95efa301cacb0914ce53dad835d7f7a7ab2fd2e512b3913
+    raw_bytes.py: 451a17085bccc7dcb7f72d7a035326c83116ee4c0bdc92d7ce0e386728cfa414
+    snapshot_io.py: 2a9539117e8cbd1f38e9bb374bcf89ab48230ed89329b950b6bd6cb8c6e60a0d
+    sqlite_inspect.py: 06d7c882795620f51895393f275bbc5d7fb5b058d5d64b45574d33547cbe39a5
+  not_a_deletion_experiment: true
+  counted_in_36_benchmark_runs: false
+  docker_accessed: false
+  credentials_json_read: false
+post_review_corrections:
+  research_log: "ML1-022, ML1-023"
+  date_utc: "2026-12-28"
+  round_1_v2_script_sha256:
+    # Preserved privately before Round-2 corrections (ML1-023); do NOT overwrite.
+    qualify_baseline_py: 57b32e23eb82d7fd989976348d3abed208cec6a33537147d3de285a40406efed
+    test_qualify_baseline_py: 297f9316c49039726ecf588fb9ff9b5c0726292fae9cdb10bf01ca26c4958702
+  corrected_script_sha256:
+    qualify_baseline_py: d8a3e7a69997200850841d93943be02ffebe3764f390ab432dc1570b525182b0
+    test_qualify_baseline_py: 4ca0e7fadca321af199fd623e3371a06e70fa253f2be911fb47cb5b512042403
+  ci_workflow_step_added: "P05C baseline qualification tests (.github/workflows/ci-ml1.yml)"
+  generic_scanner_modified: false
+  scanner_rerun: false
+  summary: >-
+    Round 1 (ML1-022): hardened qualify_baseline.py (schema_version 2) for duplicate-rejecting observation
+    checks, summary metadata, strict pre-open MANIFEST.sha256 validation, mappings provenance, CI step,
+    comparison.csv derived_match 1+1+1 sum, and unestablished disk-change wording. Round 2 (ML1-023):
+    added full semantic consistency validation for details.json files against summary.json totals,
+    meaningful_files_scanned, store buckets, exclusion policies, per-store physical aggregates,
+    canonical DB duplicates (allowing truncated hashed upload display-path collisions), and raw-vs-copy
+    bundle SHA-256s; replaced empty files list in positive synthetic fixture; and required both
+    expected_source_run_id and expected_mappings_sha256 alongside mappings_path for
+    ownership_verified_populated_baseline across both Python API and CLI (9/9 new tests caught v2).
+  requalification_v2:
+    # Separate output files; original v1 qualification JSONs preserved untouched.
+    open-webui-p05c-001: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: 82f1388d865370f1fcd14cb51d47537522e8e36eac533919e5f266534c5fcc98}
+    open-webui-p05c-001-r2: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: be07961eab5c6e6c28b78e6e7938b15dd94b1a20c95fdfa7af869b4e500d0551}
+    open-webui-p05c-001-r3: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: ab0631057ee5c86019fb562914b4b5aae7d58d8dfdca7f980257d93c9c9e0f6e}
+  requalification_v3:
+    # Separate output files (*-qualification-v3.json); v1 and v2 reports preserved untouched.
+    open-webui-p05c-001: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: 82f1388d865370f1fcd14cb51d47537522e8e36eac533919e5f266534c5fcc98}
+    open-webui-p05c-001-r2: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: be07961eab5c6e6c28b78e6e7938b15dd94b1a20c95fdfa7af869b4e500d0551}
+    open-webui-p05c-001-r3: {exit_code: 0, qualification_level: ownership_verified_populated_baseline, qualified: true, report_sha256: ab0631057ee5c86019fb562914b4b5aae7d58d8dfdca7f980257d93c9c9e0f6e}
+seed: null  # reuses existing private P05A registry (never printed or committed)
+versions:
+  os: macOS arm64 (Apple M4, 16.0 GiB RAM)
+  python_scanner: 3.11.15  # ml/apps-audit/.venv (stdlib only; zero external deps)
+  chromadb_available_outside_docker: false  # checked apps-audit, brew 3.11, uv 3.13, fides 3.13
+  declared_app_version: 0.13.5
+  declared_storage_version: chroma-1.5.9
+inputs:
+  - shared/ml1/open-webui/open-webui-p05a-001-copy/  # 14 regular files, 4 dirs, 0 symlinks, 0 special, 1,587,245 B; no cache/; no prior MANIFEST.sha256 inside copy
+  - shared/ml1/canaries/open-webui-p05a-001.json  # file sha256 29418fd23204ac916abc062818f0be480463f8f9f1f7544d5d45dce31188dd0c; records_sha256 17572d130134759e531945249088f0b3e03e052cea5433428df3df16043d2575; verify_registry passed (3 records)
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json  # sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154; source run_id open-webui-p05a-001; delete_requests_sent=0; negative_control_sent_to_app=false
+input_provenance_note: >-
+  open-webui-p05a-001-copy/ has NO historically preserved MANIFEST.sha256 inside the directory.
+  Historical SHA-256 digests exist for the two uploaded input documents only (matching uploads/).
+  A fresh private pre-scan content manifest (sha256 025cd5981cc0b5a81b7ec02f15ad7972eba4f4c4418d7ed31a4c946e4f70a573)
+  establishes immutability across Step C ONLY, not historical byte-for-byte identity with the original Docker volume.
+  Prior P02 and P05A live/quiesced manifests verified 4/4 intact.
+results:
+  - experiments/ml1/open-webui-p05c-001/comparison.csv
+  - experiments/ml1/open-webui-p05c-001/qualify_baseline.py
+  - experiments/ml1/open-webui-p05c-001/test_qualify_baseline.py
+  - shared/ml1/open-webui/open-webui-p05c-001-scan/  # ignored; MANIFEST.sha256 e3b601664b1b9a42ed899536e640083b38575dd185861c53f9ec28159c8dd84b (47,840 B)
+  - shared/ml1/open-webui/open-webui-p05c-001-r2-scan/  # ignored; MANIFEST.sha256 6e6b2541ea563b2bafd65a01211c452b48325687b37fcf50959ff2d95de4257d (47,885 B)
+  - shared/ml1/open-webui/open-webui-p05c-001-r3-scan/  # ignored; MANIFEST.sha256 1d4865660d69bd88b4c74ad9cb8d6adcd99d334a1d9816d37b18cb8bf71d0285 (47,885 B)
+measurements:
+  scan_runs:
+    open-webui-p05c-001: {chunk_size: 65536, exit_code: 0, elapsed_s: 0.2136, stderr_bytes: 0, snapshot_id: "sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2", identity_basis: content_sha256, files_scanned: 14, bytes_inspected: 1587245, meaningful_files_scanned: 14, classification: restricted_diagnostic_complete, quiesced_snapshot_eligible: true, populated_baseline_qualification: not_evaluated_by_generic_scanner, negative_control_status: clean, negative_control_clean: true, mappings_run_id_matches_scan: false}
+    open-webui-p05c-001-r2: {chunk_size: 65536, exit_code: 0, elapsed_s: 0.1976, stderr_bytes: 0, snapshot_id: "sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2", identity_basis: content_sha256, files_scanned: 14, bytes_inspected: 1587245, meaningful_files_scanned: 14, classification: restricted_diagnostic_complete, quiesced_snapshot_eligible: true, negative_control_status: clean, negative_control_clean: true}
+    open-webui-p05c-001-r3: {chunk_size: 17, exit_code: 0, elapsed_s: 0.3324, stderr_bytes: 0, snapshot_id: "sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2", identity_basis: content_sha256, files_scanned: 14, bytes_inspected: 1587245, meaningful_files_scanned: 14, classification: restricted_diagnostic_complete, quiesced_snapshot_eligible: true, negative_control_status: clean, negative_control_clean: true}
+  repeatability_semantic_diff:
+    normalized_keys_excluded: [run_id, started_utc, finished_utc]
+    r1_vs_r2_summary_equal: true
+    r1_vs_r2_observations_equal: true
+    r1_vs_r2_details_equal: true
+    r1_vs_r3_summary_equal: true
+    r1_vs_r3_observations_equal: true
+    r1_vs_r3_details_equal: true
+  raw_vs_copy_bundle_sha256:
+    webui_db_main_match: true
+    webui_db_shm_match: true
+    webui_db_wal_match: true
+    chroma_sqlite3_main_match: true
+  baseline_qualification:
+    verdict_a_scanner_execution_ok: true
+    verdict_b_snapshot_technically_eligible: true
+    verdict_c_negative_control_clean: true
+    verdict_d_populated_baseline_qualified: true
+    verdict_e_mappings_provenance_ok: true
+    qualification_level_v2: ownership_verified_populated_baseline
+    ownership_evidence_scope: "webui_db proves file.id and file.user_id match mappings.json; vector_db proves Chroma collection mapping to canary_id only (no user_id stored in collections)"
+    ownership_verification_target_and_retained: {webui_owner_and_file_match: true, chroma_collection_canary_mapped: true}
+    mappings_run_id_matches_scan_note: "false is expected because mappings.json records source run open-webui-p05a-001 while Step C scan uses open-webui-p05c-001"
+  discrepancies:
+    scanner_implementation_defects: 0
+    snapshot_copy_differences: 0
+    measurement_definition_differences:
+      - "webui_db alembic_version (1 in P05A) and config (0 in P05A) are not in scanner v0 table_row_counts"
+      - "webui_db logical_text_occurrences reported explicitly by scanner v0 (not recorded separately in P05A)"
+      - "HNSW header.bin and length.bin report boolean all_zero=false instead of exact nonzero byte counts (27; [138, 181])"
+      - "Chroma extra internal tables (acquire_write, collection_metadata, fts_data/docsize/idx, max_seq_id) not emitted by scanner v0"
+    missing_inspection_capabilities:
+      - "Fresh chromadb 1.5.9 Python client API cross-check deferred (chromadb absent outside Docker)"
+      - "HNSW binary graph decoding pending (all_zero never proves embeddings absent)"
+    out_of_scope_not_reproduced:
+      - "cache/ (excluded via --exclude-area cache; prior P05A in-place scan was 83 files, 277,045,771 B, 30 symlinks, 0 hits, unhashed weights)"
+    non_comparable_modality:
+      - "P05A HTTP API retrieval distances (0.8317 / 0.7822) and cross-user 404/403 isolation are separate runtime modalities, not filesystem scan hits"
+  immutability_verification:
+    copy_entries_exact_equal_pre_post: true  # 18/18 entries (14 files + 4 dirs): type, mode, size, mtime_ns, SHA-256
+    new_sqlite_side_files_created: false
+    registry_unchanged: true
+    mappings_unchanged: true
+    seed_summary_unchanged: true
+    input_documents_unchanged: true
+    all_7_manifests_verified_ok: true  # 4 prior (P02/P05A) + 3 new (P05C)
+  disk_observations:
+    scan_outputs_total_bytes: 143610  # 47,840 + 47,885 + 47,885 B (~140 KiB)
+    host_free_gib_pre_scan: 9.19
+    host_free_gib_post_scan: 8.20
+    host_free_gib_next_day_2026_12_28: 11.72
+    note: "Host free space decreased by 0.99 GiB between pre-scan and post-scan checks on 2026-12-27 (9.19 -> 8.20 GiB; 11.72 GiB measured on 2026-12-28); cause of the host-level change is unestablished and is not attributed to the 143,610 B of scan outputs."
+limitations: >-
+  Read-only validation of the published scanner against one preserved non-cache snapshot copy only.
+  NO deletion, NO restart control branches, NO Docker access, and NO survival.csv rows written.
+  A qualified populated baseline (Verdict D) does NOT establish deletion readiness or deletion effectiveness.
+  Remaining requirements before deletion pilot (Step F): cache/ handling and/or volume clone verification,
+  fresh isolated chromadb 1.5.9 API cross-check if authorized, matched no-deletion restart-control and
+  deletion branches (Step D), source verification of DELETE /api/v1/files/{id} (routers/files.py:1058+, Step E),
+  and explicit user authorization (Step F). Historical copy lacked an embedded MANIFEST.sha256, so Step C
+  immutability proves preservation during Step C only. HNSW binary graph decoding remains pending.
+  Host free disk (8.20 GiB) remains well above the 5 GiB safety floor but tight before adding Dify.
+  Internal schema ml1-scan-evidence v2 is not Contract 5 or 6.
+  Chroma collection mapping verifies canary identity only and does not prove user_id ownership in collections.
