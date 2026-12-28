@@ -144,8 +144,9 @@ if __name__ == "__main__":
         status="IMPLEMENTED & P05C-VALIDATED   /   OFFLINE ONLY   /   NO DELETION",
         head_size=21, detail_size=15, note_size=17)
     flow("restart-control.svg", "Separating restart effects from deletion", [
-        [("Preserve the populated baseline", "Verify two isolated copies from the same stopped state.")],
-        [("Control copy", "Start and sign in as the target user."), ("Deletion copy", "Start and sign in as the target user.")],
-        [("Wait without deleting", "Match timing and observation steps."), ("Delete the target file", "Record the API response and timing.")],
-        [("Stop both copies and scan with the same scanner revision", "Compare each with the baseline, then compare the two branches.")]],
-        "Check the retained file in both copies. Keep the negative control outside the application.")
+        [("Frozen T0: golden tar + 2 external volume-nocopy clones", "ml1-open-webui_data read-only; verify M0 == M0_after, MC0/MD0 per archive rules; cache/ SHA-256.")],
+        [("Branch C · Control (1st, :8311)", "external vol; signin + GET; NO DELETE."), ("Branch D · Treatment (2nd, :8312)", "external vol; signin + GET; 1 DELETE.")],
+        [("Hold to t_deadline = t_act0 + W_obs", "No DELETE; W_obs TBD Step E; stop."), ("1 DELETE -> max(t_deadline, +settle)", "No retry; skew flagged; stop (Exit 0).")],
+        [("Quiesced scan (36c2fb6) + cache/ & docker diff + T0/C1/D1", "C1 preserves target+retained. Never run qualify_baseline.py on D1; file loss != DB row loss.")]],
+        "C1 measures combined non-delete effects. Sequential pilot (order confound noted); not yet executed.",
+        head_size=19, detail_size=14, note_size=14)

@@ -7,6 +7,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 - [Read the ML workflow guide](../../ml/README.md)
 - [Deployment pins](../../ml/apps-audit/deployments)
 - [Open WebUI candidate deployment](../../ml/apps-audit/deployments/open-webui/README.md)
+- [Matched deletion protocol (proposed, P05 Step D)](open-webui-matched-deletion-protocol.md)
 - [Audit project environment](../../ml/apps-audit/README.md#python-environment)
 - [Canaries](../../ml/apps-audit/canaries/README.md)
 - [Scanners](../../ml/apps-audit/scanners/README.md)

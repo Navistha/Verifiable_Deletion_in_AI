@@ -4,28 +4,28 @@
 <text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">PROPOSED METHOD</text>
 <text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Separating restart effects from deletion</text>
 <rect x="40" y="111" width="920" height="82" rx="9" fill="#e6f4f1"/>
-<text x="500" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Preserve the populated baseline</text>
-<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Verify two isolated copies from the same stopped state.</text>
+<text x="500" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Frozen T0: golden tar + 2 external volume-nocopy clones</text>
+<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">ml1-open-webui_data read-only; verify M0 == M0_after, MC0/MD0 per archive rules; cache/ SHA-256.</text>
 <path d="M262 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <path d="M738 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <rect x="40" y="225" width="444" height="82" rx="9" fill="#e6f4f1"/>
-<text x="262" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Control copy</text>
-<text x="262" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Start and sign in as the target user.</text>
+<text x="262" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Branch C · Control (1st, :8311)</text>
+<text x="262" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">external vol; signin + GET; NO DELETE.</text>
 <rect x="516" y="225" width="444" height="82" rx="9" fill="#edf3fa"/>
-<text x="738" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Deletion copy</text>
-<text x="738" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Start and sign in as the target user.</text>
+<text x="738" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#235895">Branch D · Treatment (2nd, :8312)</text>
+<text x="738" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">external vol; signin + GET; 1 DELETE.</text>
 <path d="M262 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <path d="M738 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <rect x="40" y="339" width="444" height="82" rx="9" fill="#e6f4f1"/>
-<text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Wait without deleting</text>
-<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Match timing and observation steps.</text>
+<text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Hold to t_deadline = t_act0 + W_obs</text>
+<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">No DELETE; W_obs TBD Step E; stop.</text>
 <rect x="516" y="339" width="444" height="82" rx="9" fill="#edf3fa"/>
-<text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#235895">Delete the target file</text>
-<text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Record the API response and timing.</text>
+<text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#235895">1 DELETE -&gt; max(t_deadline, +settle)</text>
+<text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">No retry; skew flagged; stop (Exit 0).</text>
 <path d="M262 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <path d="M738 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <rect x="40" y="453" width="920" height="82" rx="9" fill="#e6f4f1"/>
-<text x="500" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="23" font-weight="700" fill="#00695c">Stop both copies and scan with the same scanner revision</text>
-<text x="500" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Compare each with the baseline, then compare the two branches.</text>
-<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="400" fill="#112d41">Check the retained file in both copies. Keep the negative control outside the application.</text>
+<text x="500" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Quiesced scan (36c2fb6) + cache/ &amp; docker diff + T0/C1/D1</text>
+<text x="500" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">C1 preserves target+retained. Never run qualify_baseline.py on D1; file loss != DB row loss.</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">C1 measures combined non-delete effects. Sequential pilot (order confound noted); not yet executed.</text>
 </svg>
