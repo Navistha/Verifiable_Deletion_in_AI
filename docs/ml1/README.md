@@ -12,6 +12,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 - [Audit project environment](../../ml/apps-audit/README.md#python-environment)
 - [Canaries](../../ml/apps-audit/canaries/README.md)
 - [Scanners](../../ml/apps-audit/scanners/README.md)
+- [Offline preservation utilities (P05F1)](../../ml/apps-audit/preservation/README.md)
 - [Audit rows](../../ml/apps-audit/audit-runs)
 - [Early transfers](../../ml/early-ml/HANDOVER.md)
 - [Java inputs](../java1/three-apps-and-fides.md)

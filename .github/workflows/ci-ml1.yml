@@ -124,6 +124,16 @@ jobs:
             exit 1
           fi
 
+      # Offline: temporary synthetic directory and tar fixtures only. No Docker, network or real data.
+      - name: Preservation utility tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s ml/apps-audit/preservation -v 2>&1 | tee "$RUNNER_TEMP/ml1-preservation.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-preservation.log"; then
+            echo "::error::No tests ran in ml/apps-audit/preservation"
+            exit 1
+          fi
+
       - name: Repository layout
         timeout-minutes: 2
         run: python scripts/prepare-layout.py
