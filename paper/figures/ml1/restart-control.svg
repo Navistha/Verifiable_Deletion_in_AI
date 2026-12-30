@@ -5,7 +5,7 @@
 <text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Separating restart effects from deletion</text>
 <rect x="40" y="111" width="920" height="82" rx="9" fill="#e6f4f1"/>
 <text x="500" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Frozen T0: golden tar + 2 external volume-nocopy clones</text>
-<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">ml1-open-webui_data read-only; verify M0 == M0_after, MC0/MD0 per archive rules; cache/ SHA-256.</text>
+<text x="500" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">ml1-open-webui_data read-only; verify M0, MC0/MD0 (+root mode/uid/gid); cache/ SHA-256.</text>
 <path d="M262 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <path d="M738 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <rect x="40" y="225" width="444" height="82" rx="9" fill="#e6f4f1"/>
@@ -18,7 +18,7 @@
 <path d="M738 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
 <rect x="40" y="339" width="444" height="82" rx="9" fill="#e6f4f1"/>
 <text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">Hold to t_deadline = t_act0 + W_obs</text>
-<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">No DELETE; W_obs TBD Step E; stop.</text>
+<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">No DELETE; W_obs TBD calibration; stop.</text>
 <rect x="516" y="339" width="444" height="82" rx="9" fill="#edf3fa"/>
 <text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#235895">1 DELETE -&gt; max(t_deadline, +settle)</text>
 <text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="400" fill="#112d41">No retry; skew flagged; stop (Exit 0).</text>

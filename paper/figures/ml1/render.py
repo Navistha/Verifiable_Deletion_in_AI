@@ -257,10 +257,18 @@ if __name__ == "__main__":
         status="IMPLEMENTED & P05C-VALIDATED   /   OFFLINE ONLY   /   NO DELETION",
         head_size=21, detail_size=15, note_size=17)
     flow("restart-control.svg", "Separating restart effects from deletion", [
-        [("Frozen T0: golden tar + 2 external volume-nocopy clones", "ml1-open-webui_data read-only; verify M0 == M0_after, MC0/MD0 per archive rules; cache/ SHA-256.")],
+        [("Frozen T0: golden tar + 2 external volume-nocopy clones", "ml1-open-webui_data read-only; verify M0, MC0/MD0 (+root mode/uid/gid); cache/ SHA-256.")],
         [("Branch C · Control (1st, :8311)", "external vol; signin + GET; NO DELETE."), ("Branch D · Treatment (2nd, :8312)", "external vol; signin + GET; 1 DELETE.")],
-        [("Hold to t_deadline = t_act0 + W_obs", "No DELETE; W_obs TBD Step E; stop."), ("1 DELETE -> max(t_deadline, +settle)", "No retry; skew flagged; stop (Exit 0).")],
+        [("Hold to t_deadline = t_act0 + W_obs", "No DELETE; W_obs TBD calibration; stop."), ("1 DELETE -> max(t_deadline, +settle)", "No retry; skew flagged; stop (Exit 0).")],
         [("Quiesced scan (36c2fb6) + cache/ & docker diff + T0/C1/D1", "C1 preserves target+retained. Never run qualify_baseline.py on D1; file loss != DB row loss.")]],
         "C1 measures combined non-delete effects. Sequential pilot (order confound noted); not yet executed.",
+        head_size=19, detail_size=14, note_size=14)
+    flow("p05-offline-pipeline.svg", "Integrated offline P05 engineering pipeline (F1-F7, v4)", [
+        [("F1 Preservation (published 6c9fef3)", "PAX/ustar + v2 root/interior manifests."), ("F2 Preparation (draft, schema 2)", "Shared validator, state, resource status.")],
+        [("F3 Calibration (schema 4, offline)", "p95 heuristic; completed=False default."), ("F5/F6 Simulation (schema 4, fake clock)", "F2+F3 handoff; fail-closed defaults.")],
+        [("F4 Evaluation (schema 4, internal)", "delete=unknown default; shared validator."), ("F7 Reporting (schema 4, internal)", "Cross-field check; Wilson score CI.")],
+        [("Strict offline boundary (ZERO Docker / HTTP / real data / survival.csv writes)", "All verdicts carry execution_authorized=false; real runtime checks deferred to authorized execution.")]],
+        "Implemented & synthetically tested offline only. Not measured deletion evidence; source_run_id blank.",
+        status="OFFLINE INFRASTRUCTURE   /   SYNTHETIC ONLY   /   NOT EXECUTED",
         head_size=19, detail_size=14, note_size=14)
     native_delete_flow()
