@@ -58,6 +58,7 @@ FORBIDDEN_VOLUMES = frozenset({
     "ml1-open-webui-p05f-fcal3_data",
     "ml1-open-webui-p05f-fcal4_data",
     "ml1-open-webui-p05f-fcal5_data",
+    "ml1-open-webui-p05f-c_data",
 })
 FORBIDDEN_PROJECTS = frozenset({
     "ml1-open-webui",
@@ -68,6 +69,7 @@ FORBIDDEN_PROJECTS = frozenset({
     "ml1-open-webui-p05f-fcal3",
     "ml1-open-webui-p05f-fcal4",
     "ml1-open-webui-p05f-fcal5",
+    "ml1-open-webui-p05f-c",
 })
 HARD_FLOOR_GIB = 5.0
 DEFAULT_COMPOSE_TIMEOUT_S = 180.0
@@ -115,6 +117,7 @@ def run_live_control_branch(
     pair_id: str,
     branch: pm.BranchSpec,
     timing_policy_doc: Mapping[str, Any],
+    timing_policy_sha256: str | None = None,
     compose_file: Path,
     override_file: Path,
     env_file: Path,
@@ -151,10 +154,20 @@ def run_live_control_branch(
         raise ControlRunError("timing_policy_invalid", ",".join(pol_errs))
 
     sel = timing_policy_doc["selected_parameters"]
+    policy_ver = int(timing_policy_doc["schema_version"])
     w_obs_s = float(sel["W_obs_s"])
     t_settle_min_s = float(sel["t_settle_min_s"])
     delta_max_s = float(sel["delta_max_s"])
     http_timeout_s = float(sel["http_timeout_s"])
+    if policy_ver == tp.POLICY_SCHEMA_VERSION_V2:
+        ct = timing_policy_doc["clock_tolerances"]
+        num_tol_s = float(ct["numeric_consistency_tol_s"])
+        sched_tol_s = float(ct["scheduling_tolerance_s"])
+        if timing_policy_sha256 is not None and not rc._FULL_HEX64_RE.fullmatch(timing_policy_sha256):
+            raise ControlRunError("timing_policy_sha256_invalid", "timing_policy_sha256 must be lowercase 64-hex")
+    else:
+        num_tol_s = cal.DEFAULT_CLOCK_TOLERANCE_S
+        sched_tol_s = cal.DEFAULT_CLOCK_TOLERANCE_S
 
     arch = expected_architecture if expected_architecture is not None else ow.native_architecture(platform.machine())
     if arch not in rc.SUPPORTED_ARCHITECTURES:
@@ -181,11 +194,15 @@ def run_live_control_branch(
         "volume_name": branch.volume_name,
         "port": branch.port,
         "policy_id": timing_policy_doc.get("policy_id"),
+        "policy_schema_version": policy_ver,
+        "policy_sha256": timing_policy_sha256,
         "frozen_parameters": {
             "W_obs_s": w_obs_s,
             "t_settle_min_s": t_settle_min_s,
             "delta_max_s": delta_max_s,
             "http_timeout_s": http_timeout_s,
+            "numeric_consistency_tol_s": num_tol_s,
+            "scheduling_tolerance_s": sched_tol_s,
         },
         "started_utc": dc.utc_now(),
         "finished_utc": None,
@@ -212,6 +229,18 @@ def run_live_control_branch(
         "timing": {
             "completed": False,
             "interrupted": False,
+            "policy_schema_version": policy_ver,
+            "policy_id": timing_policy_doc.get("policy_id"),
+            **({"policy_sha256": timing_policy_sha256} if timing_policy_sha256 is not None else {}),
+            **(
+                {
+                    "numeric_consistency_tol_s": num_tol_s,
+                    "scheduling_tolerance_s": sched_tol_s,
+                    "scheduling_oversleep_exceeded": None,
+                }
+                if policy_ver == tp.POLICY_SCHEMA_VERSION_V2
+                else {}
+            ),
             "t_act0_s": None,
             "t_deadline_s": None,
             "t_stop_start_s": None,
@@ -381,16 +410,20 @@ def run_live_control_branch(
         _wait_until_deadline(deadline_s=t_deadline, clock=clock, sleeper=sleeper)
         t_stop_start = float(clock())
         actual_w = round(t_stop_start - t_act0, 6)
-        sched_dev = round(actual_w - w_obs_s, 6)
-        win_exceeded = actual_w > (w_obs_s + cal.DEFAULT_CLOCK_TOLERANCE_S)
+        sched_dev = round(t_stop_start - t_deadline, 6)
+        win_exceeded = actual_w > (w_obs_s + sched_tol_s)
+        oversleep_exceeded = (t_stop_start - t_deadline) > sched_tol_s
 
-        result["timing"].update({
+        timing_update: dict[str, Any] = {
             "t_stop_start_s": round(t_stop_start, 6),
             "actual_W_s": actual_w,
             "post_response_settle_s": actual_w,
             "scheduling_deviation_s": sched_dev,
             "window_exceeded": win_exceeded,
-        })
+        }
+        if policy_ver == tp.POLICY_SCHEMA_VERSION_V2:
+            timing_update["scheduling_oversleep_exceeded"] = oversleep_exceeded
+        result["timing"].update(timing_update)
 
         # 8. Clean shutdown + fail-closed post-stop verification.
         rec.start("shutdown_s")
@@ -425,7 +458,7 @@ def run_live_control_branch(
         result["cleanup_status"] = "stopped_cleanly"
         container_may_be_running = False
 
-        if actual_w + cal.DEFAULT_CLOCK_TOLERANCE_S < w_obs_s:
+        if actual_w + num_tol_s < w_obs_s:
             raise ControlRunError("stopped_before_common_deadline", "control stopped before t_deadline")
 
         free_after = round(shutil.disk_usage(disk_path).free / float(1024**3), 4)

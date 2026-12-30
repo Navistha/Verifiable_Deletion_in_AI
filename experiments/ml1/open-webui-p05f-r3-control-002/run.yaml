@@ -1,0 +1,445 @@
+# ML 1 · Nehal. P05 R3 Prospective v2 Timing Policy & Replacement Control Branch C2.
+# Research log: ML1-039. Zero DELETE requests; zero Branch D execution; NOT counted in 36 benchmark runs.
+# Uncommitted review candidate based on published commit ac365aa (ci-ml1 run 52732774411).
+# Historical open-webui-p05f-r3-c-001 (v1 policy) is preserved untouched and remains excluded from
+# primary matched timing comparison. Secrets, .env files, credentials, emails, raw markers, seeds,
+# raw logs, and full-volume tar archives stay strictly in ignored local storage (mode 0600/0700).
+# Provisional candidate Open WebUI v0.13.5 and port 8318 remain pending B11/B07 confirmation.
+owner: ml1
+run_id: open-webui-p05f-r3-c-002
+pair_id: open-webui-p05f-r3-pair-002
+git_commit: ac365aaa0068d3739465f2dcc3402f91f87f8cf2
+command: Independent non-application macOS monotonic time.sleep benchmark (n=150), followed by freezing
+  ml1-p05-timing-policy schema_version 2 (timing-freeze-v2.json), then ONE live non-deletion Branch C2
+  execution via ml/apps-audit/pilot/runtime_control.py against fresh clone ml1-open-webui-p05f-c2_data
+  (port 8318), archive validation, published openwebui_scan.py, full cache/ tar-stream audit, supplemental
+  SQLite/Chroma/uploads/ownership checks, evaluation.validate_control_gate(T0, C2), and 10 synthetic treatment
+  timing fixture checks.
+configuration:
+  date_utc: '2026-12-30'
+  status: branch_c2_completed_storage_valid_and_v2_timing_eligible_uncommitted_review
+  supersedes_for_primary_matched_timing_only: open-webui-p05f-r3-c-001
+  historical_control_retained_untouched: true
+  retrospective_tolerance_modification_rejected: true
+  strategy: "Option A Lean \u2014 fresh isolated external volume-nocopy clone, sequential control-first"
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  baseline:
+    project: ml1-open-webui
+    volume: ml1-open-webui_data
+    port: 8310
+    state: Exited (0), strictly read-only
+  control_branch_c2:
+    project: ml1-open-webui-p05f-c2
+    volume: ml1-open-webui-p05f-c2_data
+    port: 8318
+    root_ino: 142449
+    container_id_short: bffa992c284b
+    final_state: Exited (0)
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  delete_requests_sent: 0
+  treatment_branch_executed: false
+  counted_in_36_benchmark_runs: false
+  timing_policy_v2:
+    file: experiments/ml1/open-webui-p05f-r3-control-002/timing-freeze-v2.json
+    sha256: a09484ed1ac63f0ce74b4648cd330f4cfef7538f338d274f8d21173d30b136bf
+    schema_version: 2
+    policy_id: open-webui-r3-timing-freeze-002
+    supersedes_policy_id: open-webui-r3-timing-freeze-001
+    supersedes_policy_sha256: b5443b5a65fbee8410fe3f94eaf3e4e3470def058bf295a393c517afaef98f2c
+    selection_utc: '2026-12-30T10:42:30Z'
+    W_obs_s: 40.0
+    t_settle_min_s: 15.0
+    delta_max_s: 2.0
+    http_timeout_s: 15.0
+    numeric_consistency_tol_s: 0.001
+    scheduling_tolerance_s: 0.1
+    never_widens_delta_max_s: true
+    never_reduces_t_settle_min_s: true
+    retroactively_qualifies_prior_runs: false
+  monotonic_sleep_benchmark:
+    benchmark_csv: experiments/ml1/open-webui-p05f-r3-control-002/monotonic-sleep-benchmark.csv
+    benchmark_csv_sha256: b703bfe2b462d836ae7595f69c741413ba1655676f8dd04d85d51c844979f174
+    benchmark_id: ml1-monotonic-sleep-jitter-2026-12-30
+    captured_utc: '2026-12-30T10:40:03Z'
+    clock_implementation: mach_absolute_time() (monotonic=True, adjustable=False, resolution=41.67ns)
+    combined_max_ms: 5.0975
+    combined_median_ms: 4.9667
+    combined_min_ms: 0.17
+    combined_p95_ms: 5.0527
+    combined_p99_ms: 5.0715
+    docker_or_app_involved: false
+    exceed_100ms: 0
+    exceed_10ms: 0
+    exceed_1ms: 135
+    exceed_50ms: 0
+    exceed_5ms: 73
+    limitation: Measured under normal desktop idle load (loadavg 2.24-3.48), not synthetic CPU saturation;
+      heavy host load or power-management timer coalescing can exceed 5.1 ms.
+    loadavg_end:
+    - 2.235
+    - 2.866
+    - 2.847
+    loadavg_start:
+    - 3.48
+    - 3.227
+    - 2.964
+    machine: arm64
+    os: macOS-27.0-arm64-arm-64bit
+    python_version: 3.11.15
+    scenarios:
+      chunked_deadline_3_0s:
+        exceed_100ms: 0
+        exceed_10ms: 0
+        exceed_1ms: 8
+        exceed_50ms: 0
+        exceed_5ms: 3
+        max_ms: 5.0639
+        mean_ms: 3.2479
+        median_ms: 3.5556
+        min_ms: 0.5272
+        n: 10
+        p95_ms: 5.0627
+        p99_ms: 5.0637
+        poll_cap_s: 0.25
+        target_s: 3.0
+      poll_0_25s:
+        exceed_100ms: 0
+        exceed_10ms: 0
+        exceed_1ms: 108
+        exceed_50ms: 0
+        exceed_5ms: 61
+        max_ms: 5.0975
+        mean_ms: 3.9201
+        median_ms: 5.0214
+        min_ms: 0.17
+        n: 120
+        p95_ms: 5.049
+        p99_ms: 5.0685
+        target_s: 0.25
+      sleep_1_0s:
+        exceed_100ms: 0
+        exceed_10ms: 0
+        exceed_1ms: 19
+        exceed_50ms: 0
+        exceed_5ms: 9
+        max_ms: 5.0732
+        mean_ms: 3.9666
+        median_ms: 4.9231
+        min_ms: 0.5532
+        n: 20
+        p95_ms: 5.0535
+        p99_ms: 5.0692
+        target_s: 1.0
+    total_n: 150
+  executed_script_sha256:
+    ml_apps-audit_deployments_deploycheck_py: 5a4bef1557f498208fd1b8357817490f1b63bfac8a45c61b65e89cd9c7abd49b
+    ml_apps-audit_deployments_openwebui_check_py: 73aa13b416df029c0739a15a23936f3023292d3d1a5fc5bcefded68ed7f5177b
+    ml_apps-audit_pilot_calibration_py: 1c8ed551b542099ab2d9f60fdea3ac82a59238de7868e060ec05a75c02806495
+    ml_apps-audit_pilot_evaluation_py: 5437f784ab248f31d87de5fd6c2482322347ce8e3dc00f6a2964ed151ea0509a
+    ml_apps-audit_pilot_orchestration_py: 0354b59796de85f1ce967d5c3e94bf79ec53fccd36552185739a816bc651b291
+    ml_apps-audit_pilot_reporting_py: dba644e601c7c0cc0bffa7260df0e15baee67df8c5efc27bb3f1f7b40b08a74b
+    ml_apps-audit_pilot_runtime_calibrate_py: 8b91544126d267402f5bdea8752ffb6095da3a31d3ab2e857689a1f763aed50d
+    ml_apps-audit_pilot_runtime_control_py: daf8f6a6e6c59205bcfee5b2a63f84045e3d2b9b111f872ba58166d0df8c36fe
+    ml_apps-audit_pilot_timing_policy_py: 6794c4f9900df3bb1b09680d47a975e57d9d2e37302f43f3face4fbd115d84b0
+    ml_apps-audit_preparation_compose_verify_py: ae3625ebc1b99fc303b1e11aa7a8433757e62008eea4c5d23224c565c3fbaca1
+    ml_apps-audit_preparation_runtime_prepare_py: 6046327e2038058db2596fc7b08708d5465658ee5a7b2233144a5204a703e1b6
+    ml_apps-audit_preservation_archive_py: 4b24a80031f774c01e86c0f2a98e113ae7e5472f2cded01084d5474b6afa8922
+    ml_apps-audit_preservation_compare_py: e2789b7ad16347d9ba65d74286b2cf8343d20d3592c55be02ad7189f4ec3b0c1
+    ml_apps-audit_scanners_openwebui_scan_py: e284eeac88db4787d95efa301cacb0914ce53dad835d7f7a7ab2fd2e512b3913
+seed: null
+versions:
+  os: macOS-27.0-arm64 (Apple M4, 16.0 GiB RAM)
+  python_host_primary: 3.11.15
+  python_host_matrix: 3.13.7
+  docker_desktop: 4.66.1 (222799)
+  docker_server: 29.3.1 (linux/arm64, containerd v2.2.1, overlayfs)
+  docker_compose: 5.1.0
+  open_webui: 0.13.5
+  chromadb: 1.5.9
+inputs:
+- 'shared/ml1/open-webui/open-webui-p05f-r1-001/t0-full-volume.tar  # sha256 4c60a54815a5dd1c474f7ae6876e054432b001d72f0a03487f7011654d397cf5'
+- shared/ml1/open-webui/open-webui-p05f-fcal-001/calibration-samples.csv
+- 'experiments/ml1/open-webui-p05f-r3-control-001/timing-freeze.json  # v1 untouched'
+- experiments/ml1/open-webui-p05f-r3-control-002/monotonic-sleep-benchmark.csv
+- experiments/ml1/open-webui-p05f-r3-control-002/timing-freeze-v2.json
+- 'ml1-open-webui_data  # stopped baseline volume (read-only verification only)'
+results:
+- experiments/ml1/open-webui-p05f-r3-control-002/monotonic-sleep-benchmark.csv
+- experiments/ml1/open-webui-p05f-r3-control-002/timing-freeze-v2.json
+- experiments/ml1/open-webui-p05f-r3-control-002/t0-c1-c2-comparison.csv
+- paper/figures/ml1/p05f-r3-clock-jitter.svg
+- 'shared/ml1/open-webui/open-webui-p05f-r3-c-002/  # ignored; MANIFEST.sha256 70702d1cc6b432f9a4aea4b60b08af27c85554098c7f9c89a367ad3ba26ed481
+  (23 entries; branch-c2.env excluded)'
+measurements:
+  branch_c2_execution:
+    completed: true
+    interrupted: false
+    rejection_reason: null
+    delete_requests_sent: 0
+    runtime_identity_verified: true
+    runtime_mounts_verified: true
+    post_stop_inspect_ok: true
+    state_after_stop: exited
+    exit_code_after_stop: 0
+    oom_killed: false
+    cleanup_status: stopped_cleanly
+    spans_s:
+      get_file_s: 0.058008
+      shutdown_s: 2.580402
+      signin_s: 0.37325
+      startup_s: 20.862248
+    healthcheck_intervals_s:
+    - 5.0516
+    - 5.0551
+    - 5.0511
+    docker_stats:
+      block_io: 8.19kB / 46.1MB
+      cpu_pct: 0.64%
+      mem_pct: 23.04%
+      mem_usage: 707.7MiB / 3GiB
+      net_io: 5.95kB / 7.91kB
+    monotonic_timing:
+      actual_W_s: 40.000651
+      completed: true
+      interrupted: false
+      numeric_consistency_tol_s: 0.001
+      policy_id: open-webui-r3-timing-freeze-002
+      policy_schema_version: 2
+      policy_sha256: a09484ed1ac63f0ce74b4648cd330f4cfef7538f338d274f8d21173d30b136bf
+      post_response_settle_s: 40.000651
+      scheduling_deviation_s: 0.000651
+      scheduling_oversleep_exceeded: false
+      scheduling_tolerance_s: 0.1
+      t_act0_s: 6451.354933
+      t_deadline_s: 6491.354933
+      t_stop_start_s: 6491.355584
+      window_exceeded: false
+  c2_preservation_and_scan:
+    c2_archive:
+      archive_format: pax
+      bytes: 278804480
+      validation_status: valid
+      valid: true
+      entries_match_m_c2: true
+      issues: 0
+    t0_snapshot_id: sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2
+    c2_snapshot_id: sha256:241260db8e2e57750231d4e36fb0692881883144eda3589a8079d2847c0326cf
+    c2_vs_m0:
+      classification: confirmed_difference
+      confirmed_differences: 10
+      expected_archive_precision_loss: 0
+      informational_metadata_differences: 531
+      root_informational_differences: 4
+      root_mandatory_differences: 0
+    c1_vs_c2_file_consistency:
+      webui_db_sha256_identical_c1_c2: true
+      webui_db_sha256: 73422091acaf8f7eb4769730baf52b8aed58cf35df3b99dff4ea47ec40837fd2
+      chroma_sqlite3_sha256_identical_c1_c2: true
+      chroma_sqlite3_sha256: b0f64be08d0208481bb6a9c21bcccf5ee93cc969dbda2ea93f5feb68b564b212
+      webui_db_wal_bytes_t0_c1_c2:
+      - 127752
+      - 4152
+      - 4152
+      webui_db_wal_sha256_differs_c1_vs_c2: true
+      webui_db_shm_sha256_differs_c1_vs_c2: true
+      statistically_independent_replicates: false
+      mechanism_note: Observed relocation from WAL to main DB and byte shrinkage only; no specific internal
+        SQLite checkpoint trigger was directly verified.
+    cache_t0_vs_c2:
+      identical_sha256_and_symlinks: true
+      files: 83
+      bytes: 277045771
+      symlinks: 30
+      mismatches: 0
+      escaping_symlinks: 0
+      marker_hits: 0
+      status: clean
+    webui_db_row_counts_t0_c1_c2:
+      auth: 3
+      automation: 0
+      automation_run: 0
+      channel_webhook: 0
+      file: 2
+      function: 0
+      function_history: 0
+      knowledge: 0
+      user: 3
+    chroma_components_c2:
+      hnsw_data_level0_all_zero: true
+      hnsw_files_count: 2
+      retained:
+        collection_present: true
+        embedding_fulltext_search_content: 1
+        embedding_metadata: 1
+        embeddings_queue: 1
+      target:
+        collection_present: true
+        embedding_fulltext_search_content: 1
+        embedding_metadata: 1
+        embeddings_queue: 1
+    ownership_mappings_ok:
+      retained: true
+      target: true
+    negative_control_status:
+      t0: clean
+      c2: clean
+  storage_control_gate:
+    scope: storage_control_validity_only_separate_from_timing_eligibility
+    contaminated: false
+    control_valid: true
+    errors: []
+    reasons: []
+    retained_ok: true
+    row_drop: false
+    target_ok: true
+  timing_eligibility_under_v2:
+    scope: matched_pair_timing_eligibility_only_separate_from_storage_control_gate
+    eligible: true
+    actual_W_s: 40.000651
+    scheduling_deviation_s: 0.000651
+    window_exceeded: false
+    scheduling_oversleep_exceeded: false
+    note: Prospective 0.1 s scheduling tolerance was derived from n=150 non-application sleeps prior to
+      C2. C2 happened to wake at +0.651 ms (fast tail of idle wake distribution), passing both v2 tolerances;
+      C1 remains excluded.
+  synthetic_matched_pair_timing_checks:
+  - actual_timing_matched: true
+    case: c2_vs_ideal_40s
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: true
+    overall_status: valid_comparable
+    reasons: []
+    statistically_eligible: true
+    timing_status: timing_matched
+  - actual_timing_matched: true
+    case: c2_vs_legit_jitter_20ms
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: true
+    overall_status: valid_comparable
+    reasons: []
+    statistically_eligible: true
+    timing_status: timing_matched
+  - actual_timing_matched: false
+    case: c2_vs_excessive_slow_delete_25_5s
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - window_exceeded
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: c2_vs_excessive_wake_oversleep_250ms
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - treatment_scheduling_oversleep_exceeded
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: c2_vs_insufficient_settling_14_95s
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - treatment_insufficient_post_response_settle
+    - window_exceeded
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: c2_vs_mismatched_policy_v1
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - mixed_policy_version
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: c2_vs_mismatched_policy_id
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - timing_policy_id_mismatch
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: c2_vs_mismatched_policy_sha256
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - timing_policy_sha256_mismatch
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: historical_c1_vs_ideal_v1_001
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - control_window_exceeded
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  - actual_timing_matched: false
+    case: historical_c1_vs_ideal_v2
+    evaluation_record_valid: true
+    evidence_scope: actual_control_timing_vs_synthetic_treatment_timing_fixture_not_live_deletion
+    expected_timing_matched: false
+    overall_status: valid_timing_unmatched
+    reasons:
+    - mixed_policy_version
+    - control_window_exceeded
+    statistically_eligible: false
+    timing_status: timing_unmatched
+  logs_diff_and_baseline_immutability:
+    container_id_short: bffa992c284b
+    diff:
+      diff_lines: 4046
+      returncode: 0
+      tmp_open_webui_dirs_count: 1
+    logs:
+      cors_warning_mentioned: true
+      log_lines: 46
+      log_returncode: 0
+      marker_hits: 0
+      ollama_probe_mentioned: true
+      other_user_email_category_present: false
+      password_hits: 0
+      secret_hits: 0
+      seed_hits: 0
+      target_email_category_present: true
+    baseline_post_c2:
+      archive_content_equal: true
+      classification: verified_equal
+      full_volume_equivalence_eligible: true
+      root_equivalence: verified_equal
+      root_mtime_status: matched
+    prelude_resources_unchanged: true
+  storage:
+    docker_raw_delta_gib: 0.3149
+    docker_raw_gib_end: 12.6834
+    docker_raw_gib_start: 12.3685
+    free_disk_gib_end: 10.2776
+    free_disk_gib_start: 10.9275
+limitations: Non-deletion matched-control candidate Branch C2 ONLY (ZERO DELETE requests; ZERO Branch
+  D execution; NOT counted in 36 benchmark runs). Cannot establish deletion effectiveness or populate
+  survival.csv. C1 (open-webui-p05f-r3-c-001) and C2 (open-webui-p05f-r3-c-002) are sequential runs on
+  the same M4 host/Docker VM/warm cache and are NOT statistically independent experimental replicates.
+  Monotonic sleep benchmark measured desktop idle load (loadavg 2.24-3.48), not synthetic CPU saturation;
+  heavy load may produce wake jitter exceeding 5.1 ms. Container logs contain the authenticating target
+  email category and stay strictly private. Open WebUI v0.13.5 and port 8318 remain provisional (B11/B07
+  open). Prospective v2 policy and C2 run remain uncommitted pending independent review.

@@ -293,6 +293,7 @@ def aggregate_evaluations(
     app_versions: set[str] = set()
     paths: set[str] = set()
     conditions: set[str] = set()
+    timing_policy_sigs: set[tuple[int, str | None]] = set()
     seed_counts: dict[str, int] = {}
     status_counts: dict[str, int] = {}
     hypothesis_counts: dict[str, dict[str, int]] = {}
@@ -301,6 +302,11 @@ def aggregate_evaluations(
 
     for ev, eff_origin in accepted:
         unit = ev["statistical_unit"]
+        t_obj = ev.get("timing") if isinstance(ev.get("timing"), Mapping) else {}
+        t_pver = t_obj.get("policy_schema_version")
+        t_pver_norm = t_pver if (not isinstance(t_pver, bool) and isinstance(t_pver, int)) else 1
+        t_pid = str(t_obj["policy_id"]) if _is_nonempty_str(t_obj.get("policy_id")) else None
+        timing_policy_sigs.add((t_pver_norm, t_pid))
         origins.append(eff_origin)
         apps.add(str(unit["app_id"]))
         app_versions.add(str(unit["app_version"]))
@@ -354,6 +360,8 @@ def aggregate_evaluations(
             "deletion_path_id": unit["deletion_path_id"],
             "condition_id": unit["condition_id"],
             "evidence_origin": eff_origin,
+            "timing_policy_schema_version": t_pver_norm,
+            "timing_policy_id": t_pid,
             "overall_status": st,
             "pair_valid_for_attribution": ev.get("pair_valid_for_attribution") is True,
             "statistically_eligible": ev.get("statistically_eligible") is True,
@@ -375,6 +383,8 @@ def aggregate_evaluations(
         hetero_reasons.append("mixed_deletion_paths")
     if len(conditions) > 1:
         hetero_reasons.append("mixed_conditions")
+    if len(timing_policy_sigs) > 1:
+        hetero_reasons.append("mixed_timing_policies_refused")
     if combined_origin == "mixed":
         hetero_reasons.append("mixed_evidence_origins_refused")
     if combined_origin == "unknown":
@@ -442,6 +452,7 @@ def aggregate_evaluations(
             "raw_occurrences_and_logical_records_separated": True,
             "renamed_pair_id_and_run_reuse_detected": True,
             "app_version_homogeneity_enforced": True,
+            "timing_policy_homogeneity_enforced": True,
             "shared_seed_dependence_ci_suppressed": True,
             "heterogeneous_pooling_refused": True,
             "ci_method_is_asymptotic_wilson_score_not_exact_binomial": True,

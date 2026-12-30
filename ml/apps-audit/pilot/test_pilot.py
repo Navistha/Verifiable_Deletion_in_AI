@@ -669,6 +669,265 @@ class Round3Defect1And2RegressionTest(unittest.TestCase):
         self.assertEqual(agg_m["hypothesis_counts"]["H1_logical_db_removal"]["non_attributable_treatment_rejected"], 1)
 
 
+class V2TimingPolicyAndRegressionTest(unittest.TestCase):
+    """Regression suite covering all 9 prospective v2 timing policy requirements."""
+
+    def _v2_c(
+        self,
+        *,
+        actual_w: float = 40.005154,
+        policy_id: str = "r3-freeze-v2",
+        policy_sha: str | None = "f" * 64,
+        num_tol: float = 0.001,
+        sched_tol: float = 0.1,
+        window_exceeded: bool | None = None,
+        oversleep_exceeded: bool | None = None,
+    ) -> dict[str, Any]:
+        t0 = 100.0
+        td = t0 + 40.0
+        ts = t0 + actual_w
+        dev = round(ts - td, 6)
+        we = (actual_w > 40.0 + sched_tol) if window_exceeded is None else window_exceeded
+        oe = ((ts - td) > sched_tol) if oversleep_exceeded is None else oversleep_exceeded
+        out: dict[str, Any] = {
+            "completed": True,
+            "interrupted": False,
+            "policy_schema_version": 2,
+            "policy_id": policy_id,
+            "numeric_consistency_tol_s": num_tol,
+            "scheduling_tolerance_s": sched_tol,
+            "t_act0_s": t0,
+            "t_deadline_s": td,
+            "t_stop_start_s": round(ts, 6),
+            "actual_W_s": round(actual_w, 6),
+            "post_response_settle_s": round(actual_w, 6),
+            "scheduling_deviation_s": dev,
+            "window_exceeded": we,
+            "scheduling_oversleep_exceeded": oe,
+        }
+        if policy_sha is not None:
+            out["policy_sha256"] = policy_sha
+        return out
+
+    def _v2_d(
+        self,
+        *,
+        req_latency: float = 0.25,
+        extra_oversleep: float = 0.0,
+        settle_override: float | None = None,
+        policy_id: str = "r3-freeze-v2",
+        policy_sha: str | None = "f" * 64,
+        num_tol: float = 0.001,
+        sched_tol: float = 0.1,
+        window_exceeded: bool | None = None,
+        oversleep_exceeded: bool | None = None,
+    ) -> dict[str, Any]:
+        t0 = 200.0
+        td = t0 + 40.0
+        t_re = t0 + req_latency
+        target = max(td, t_re + 15.0)
+        ts = (t_re + settle_override) if settle_override is not None else (target + extra_oversleep)
+        actual_w = round(ts - t0, 6)
+        settle = round(ts - t_re, 6)
+        dev = round(ts - target, 6)
+        we = ((t_re + 15.0) > (td + sched_tol)) if window_exceeded is None else window_exceeded
+        oe = ((ts - target) > sched_tol) if oversleep_exceeded is None else oversleep_exceeded
+        out: dict[str, Any] = {
+            "completed": True,
+            "interrupted": False,
+            "policy_schema_version": 2,
+            "policy_id": policy_id,
+            "numeric_consistency_tol_s": num_tol,
+            "scheduling_tolerance_s": sched_tol,
+            "t_act0_s": t0,
+            "t_deadline_s": td,
+            "t_req_start_s": t0,
+            "t_req_end_s": round(t_re, 6),
+            "t_stop_start_s": round(ts, 6),
+            "actual_W_s": actual_w,
+            "post_response_settle_s": settle,
+            "scheduling_deviation_s": dev,
+            "window_exceeded": we,
+            "scheduling_oversleep_exceeded": oe,
+        }
+        if policy_sha is not None:
+            out["policy_sha256"] = policy_sha
+        return out
+
+    def test_historical_original_control_remains_ineligible_across_all_modes(self) -> None:
+        # Exact preserved historical Branch C timing record (open-webui-p05f-r3-c-001).
+        hist_c = {
+            "completed": True,
+            "interrupted": False,
+            "t_act0_s": 5419.297853,
+            "t_deadline_s": 5459.297853,
+            "t_stop_start_s": 5459.303008,
+            "actual_W_s": 40.005154,
+            "post_response_settle_s": 40.005154,
+            "window_exceeded": True,
+        }
+        ideal_d_v1 = {
+            "completed": True,
+            "interrupted": False,
+            "t_act0_s": 6000.0,
+            "t_deadline_s": 6040.0,
+            "t_req_start_s": 6000.0,
+            "t_req_end_s": 6000.25,
+            "t_stop_start_s": 6040.0,
+            "actual_W_s": 40.0,
+            "post_response_settle_s": 39.75,
+            "window_exceeded": False,
+        }
+        r_001 = cal.assess_timing_comparability(hist_c, ideal_d_v1, w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0, clock_tolerance_s=0.001)
+        self.assertFalse(r_001["timing_matched"])
+        self.assertEqual(r_001["reasons"], ["control_window_exceeded"])
+
+        r_100 = cal.assess_timing_comparability(hist_c, ideal_d_v1, w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0, clock_tolerance_s=0.1)
+        self.assertFalse(r_100["timing_matched"])
+        self.assertIn("control_window_exceeded_flag_contradicts_timestamps", r_100["reasons"])
+        self.assertIn("control_window_exceeded", r_100["reasons"])
+
+        r_mix = cal.assess_timing_comparability(hist_c, self._v2_d(), w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0)
+        self.assertFalse(r_mix["timing_matched"])
+        self.assertIn("mixed_policy_version", r_mix["reasons"])
+        self.assertIn("control_window_exceeded", r_mix["reasons"])
+
+    def test_v2_normal_os_jitter_passes_and_all_failure_modes_fail(self) -> None:
+        # Normal OS deviations (+5.154 ms, +85 ms) pass cleanly under v2 100 ms scheduling tol.
+        r_ok = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.005154),
+            self._v2_d(extra_oversleep=0.085),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+            numeric_consistency_tol_s=0.001, scheduling_tolerance_s=0.1,
+            expected_policy_schema_version=2, expected_policy_id="r3-freeze-v2",
+            expected_policy_sha256="f" * 64,
+        )
+        self.assertTrue(r_ok["timing_matched"], r_ok)
+        self.assertEqual(r_ok["timing_status"], "timing_matched")
+
+        # Early stopping (39.990 s) fails even under 100 ms scheduling tolerance!
+        r_early = cal.assess_timing_comparability(
+            self._v2_c(actual_w=39.990), self._v2_d(),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_early["timing_matched"])
+        self.assertIn("control_stopped_before_common_deadline", r_early["reasons"])
+
+        # Excessive oversleep (Control +250 ms; Treatment fast DELETE +250 ms wake overshoot).
+        r_over_c = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.250), self._v2_d(),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_over_c["timing_matched"])
+        self.assertIn("control_window_exceeded", r_over_c["reasons"])
+        self.assertIn("control_scheduling_oversleep_exceeded", r_over_c["reasons"])
+
+        r_over_d = cal.assess_timing_comparability(
+            self._v2_c(), self._v2_d(req_latency=0.25, extra_oversleep=0.250),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_over_d["timing_matched"])
+        self.assertIn("treatment_scheduling_oversleep_exceeded", r_over_d["reasons"])
+
+        # Insufficient settling (14.95 s < 15.0 s - 0.001 s) fails even under 100 ms scheduling tol!
+        r_settle = cal.assess_timing_comparability(
+            self._v2_c(), self._v2_d(req_latency=25.5, settle_override=14.95),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_settle["timing_matched"])
+        self.assertIn("treatment_insufficient_post_response_settle", r_settle["reasons"])
+
+        # Contradictory stored flags fail.
+        r_flag = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.250, window_exceeded=False), self._v2_d(),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_flag["timing_matched"])
+        self.assertIn("control_window_exceeded_flag_contradicts_timestamps", r_flag["reasons"])
+        r_flag2 = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.005, oversleep_exceeded=True), self._v2_d(),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_flag2["timing_matched"])
+        self.assertIn("control_scheduling_oversleep_flag_contradicts_timestamps", r_flag2["reasons"])
+
+        # Policy ID / SHA-256 / tolerance mismatches fail.
+        r_pid = cal.assess_timing_comparability(
+            self._v2_c(policy_id="other"), self._v2_d(policy_id="r3-freeze-v2"),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_pid["timing_matched"])
+        self.assertIn("timing_policy_id_mismatch", r_pid["reasons"])
+
+        r_sha = cal.assess_timing_comparability(
+            self._v2_c(policy_sha="a" * 64), self._v2_d(policy_sha="b" * 64),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_sha["timing_matched"])
+        self.assertIn("timing_policy_sha256_mismatch", r_sha["reasons"])
+
+        r_tol = cal.assess_timing_comparability(
+            self._v2_c(sched_tol=0.05), self._v2_d(sched_tol=0.1),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_tol["timing_matched"])
+        self.assertIn("timing_policy_tolerance_mismatch", r_tol["reasons"])
+
+        # Excessive inter-branch skew (2.05 s > delta_max=2.0 + num_tol=0.001) fails even with sched_tol=0.1!
+        r_skew = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.0), self._v2_d(req_latency=27.05, extra_oversleep=0.0),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_skew["timing_matched"])
+        self.assertIn("window_exceeded", r_skew["reasons"])
+        self.assertIn("skew_exceeded_delta_max", r_skew["reasons"])
+
+        # Unknown policy schema version fails inconclusive.
+        bad_ver = dict(self._v2_c(), policy_schema_version=99)
+        r_unk = cal.assess_timing_comparability(bad_ver, self._v2_d(), w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0)
+        self.assertIsNone(r_unk["timing_matched"])
+        self.assertIn("invalid_policy_schema_version", r_unk["reasons"])
+
+    def test_evaluation_validator_and_reporting_block_mixed_or_tampered_v2_records(self) -> None:
+        t0 = sf.make_synth_scan_bundle("t0-v2")
+        c1 = sf.make_synth_scan_bundle("c1-v2")
+        d1 = _make_post_delete_d1("d1-v2")
+        ev_v2 = _eval_qualified(
+            "p-v2-1", t0, c1, d1,
+            expected_registry=_synth_registry(),
+            control_timing=self._v2_c(actual_w=40.005154),
+            treatment_timing=self._v2_d(extra_oversleep=0.020),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+            expected_policy_schema_version=2, expected_policy_id="r3-freeze-v2",
+            expected_policy_sha256="f" * 64,
+            statistical_unit_meta=_make_stat_meta(1),
+        )
+        self.assertEqual(ev_v2["overall_status"], "valid_comparable", ev_v2["timing"])
+        self.assertTrue(ev.validate_evaluation_record(ev_v2)[0])
+
+        # Tampered early stop disguised with sched_tol=0.1 MUST be caught by validate_evaluation_record!
+        tampered_early = copy.deepcopy(ev_v2)
+        tampered_early["timing"]["actual_W_C_s"] = 39.95
+        ok_te, errs_te = ev.validate_evaluation_record(tampered_early)
+        self.assertFalse(ok_te)
+        self.assertIn("timing_matched_numeric_contradiction", errs_te)
+
+        # Mixed v1 & v2 evaluation records cannot be pooled in reporting.aggregate_evaluations!
+        t0_b, c1_b, d1_b = sf.make_synth_scan_bundle("t0-v1b"), sf.make_synth_scan_bundle("c1-v1b"), _make_post_delete_d1("d1-v1b")
+        ev_v1 = _eval_qualified(
+            "p-v1-2", t0_b, c1_b, d1_b,
+            expected_registry=_synth_registry(),
+            control_timing=_valid_c_timing(40.0),
+            treatment_timing=_valid_d_timing(40.0, 0.25),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+            statistical_unit_meta=_make_stat_meta(2),
+        )
+        agg = rep.aggregate_evaluations([ev_v2, ev_v1])
+        self.assertEqual(agg["status"], "not_poolable_heterogeneous_or_origin")
+        self.assertIn("mixed_timing_policies_refused", agg["heterogeneity_reasons"])
+        self.assertIsNone(agg["binary_summaries"]["H1_logical_db_removal"]["ci_95_low"])
+
+
 class StaticSafetyInvariantTest(unittest.TestCase):
     def test_zero_docker_subprocess_network_or_destructive_calls_in_pilot(self) -> None:
         forbidden_imports = {"subprocess", "socket", "urllib", "http", "requests", "httpx", "docker", "asyncio"}

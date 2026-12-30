@@ -478,12 +478,109 @@ def control_relocation_plot() -> None:
           note_size=12.8)
 
 
+def clock_jitter_plot() -> None:
+    """Plot measured non-application monotonic sleep overshoot (n=150) vs candidate tolerances."""
+    bench_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-r3-control-002/monotonic-sleep-benchmark.csv"
+    with bench_csv.open("r", encoding="utf-8", newline="") as handle:
+        brows = list(csv.DictReader(handle))
+    if len(brows) != 150:
+        raise ValueError(f"Expected 150 benchmark rows, got {len(brows)}")
+    vals = [float(r["overshoot_ms"]) for r in brows]
+    c1_ms = 5.154
+    c2_ms = 0.651
+
+    # Horizontal summary bins across 0..6 ms overshoot (raw distribution, plus candidate tolerance lines).
+    bins = [(0.0, 1.0, "0-1 ms"), (1.0, 2.0, "1-2 ms"), (2.0, 3.0, "2-3 ms"),
+            (3.0, 4.0, "3-4 ms"), (4.0, 5.0, "4-5 ms"), (5.0, 6.0, "5-6 ms")]
+    counts = [sum(1 for v in vals if lo <= v < hi) for lo, hi, _ in bins]
+    max_cnt = max(counts)
+    y_top, chart_h = 175, 215
+    y_base = y_top + chart_h
+    scale_y = float(((max_cnt // 10) + 1) * 10)
+
+    body = [
+        label(42, 128, "Non-application macOS monotonic time.sleep overshoot (n=150; 0 Docker / 0 app)", 16.5, INK, 700, "start"),
+        label(42, 150, "Bar height = sample count in 1 ms bin (poll 0.25s n=120, sleep 1.0s n=20, chunked 3.0s n=10); max=5.10 ms", 11.8, MUTED, 400, "start"),
+    ]
+    for tick in range(0, int(scale_y) + 1, 20):
+        yy = y_base - (tick / scale_y) * chart_h
+        body.append(f'<line x1="78" y1="{yy:.1f}" x2="950" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(68, yy + 5, str(tick), 12.5, MUTED, 400, "end"))
+
+    # Histogram area x=90..606 (6 ms -> 86 px/ms)
+    x_hist, px_per_ms = 90.0, 86.0
+    for i, ((lo, hi, lbl_t), cnt) in enumerate(zip(bins, counts)):
+        bh = (cnt / scale_y) * chart_h
+        bx = x_hist + i * px_per_ms + 7
+        bw = px_per_ms - 14
+        col = "#b05a3a" if lo >= 1.0 else GREEN
+        body += [
+            f'<rect x="{bx:.1f}" y="{y_base - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="4" fill="{col}" fill-opacity="0.82"/>',
+            label(bx + bw / 2, y_base - bh - 7, str(cnt), 12.5, INK, 700),
+            label(bx + bw / 2, y_base + 21, lbl_t, 11.2, INK, 700),
+        ]
+
+    # Mark 1 ms old SimClock threshold, C1 (+5.154 ms), and C2 (+0.651 ms) on the 0-6 ms axis.
+    for xval, col, tag, dy in (
+        (1.0, "#a02c2c", "v1 tol 1.0 ms (135/150 fail)", -8),
+        (c2_ms, GREEN, "C2 +0.65 ms", 36),
+        (c1_ms, AMBER, "C1 +5.15 ms", 36),
+    ):
+        xx = x_hist + xval * px_per_ms
+        body.append(f'<line x1="{xx:.1f}" y1="{y_top - 4}" x2="{xx:.1f}" y2="{y_base + 2}" stroke="{col}" stroke-width="2" stroke-dasharray="5,4"/>')
+        anchor = "start" if xval <= 1.0 else "middle"
+        dx = 4 if xval <= 1.0 else 0
+        body.append(label(xx + dx, y_top + dy if dy < 0 else y_base + dy, tag, 10.6, col, 700, anchor))
+
+    # Right comparison panel: candidate tolerances vs idle max headroom (wide gutters, zero overlap).
+    px_panel, pw_panel = 626, 330
+    body += [
+        box(px_panel, y_top - 6, pw_panel, 260, "#f4f7f9"),
+        label(px_panel + pw_panel / 2, y_top + 20, "Candidate tolerances (v2)", 14, INK, 700),
+    ]
+    cands = [
+        ("1 ms (v1)", "135/150 fail", "rejected", "#a02c2c"),
+        ("10 ms", "1.96x max", "rejected", AMBER),
+        ("50 ms", "9.8x max", "viable, tight", BLUE),
+        ("100 ms (v2)", "19.6x max, 5% d", "SELECTED", GREEN),
+        ("250 ms", "12.5% of delta", "rejected", MUTED),
+    ]
+    for idx, (cname, metric, disp, col) in enumerate(cands):
+        cy = y_top + 52 + idx * 40
+        fill_row = "#e6f4f1" if disp == "SELECTED" else "white"
+        body += [
+            box(px_panel + 12, cy - 16, pw_panel - 24, 32, fill_row),
+            label(px_panel + 22, cy + 5, cname, 11.4, INK, 700, "start"),
+            label(px_panel + 122, cy + 5, metric, 10.4, MUTED, 400, "start"),
+            label(px_panel + pw_panel - 22, cy + 5, disp, 10.4, col, 700, "end"),
+        ]
+
+    # Bottom summary strip
+    summary_y = 496
+    body += [
+        box(42, summary_y, 916, 56, "#f4f7f9"),
+        label(500, summary_y + 22,
+              "v2 policy: W_obs=40s | t_settle_min=15s | delta_max=2s | numeric_tol=1 ms (arithmetic/skew/settle) | sched_tol=100 ms (OS wake only)",
+              12.5, INK, 700),
+        label(500, summary_y + 44,
+              "C1 (v1, +5.154 ms) stays descriptive & EXCLUDED from primary matched timing | C2 (v2, +0.651 ms) eligible (0 DELETE; NOT independent replicates)",
+              11.2, MUTED, 400),
+    ]
+    write("p05f-r3-clock-jitter.svg",
+          "Monotonic sleep jitter and v2 scheduling tolerance",
+          "NON-APP BENCHMARK (n=150)   /   PROSPECTIVE V2 POLICY   /   ZERO DELETE",
+          body,
+          "Source: open-webui-p05f-r3-control-002 (idle loadavg 2.24-3.48; mach_absolute_time). 100 ms never widens 2 s skew or 15 s settle.",
+          note_size=12.4)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
     calibration_plot()
     fresh_calibration_plot()
     control_relocation_plot()
+    clock_jitter_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],

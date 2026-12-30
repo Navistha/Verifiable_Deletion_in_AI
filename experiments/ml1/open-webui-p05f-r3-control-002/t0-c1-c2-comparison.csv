@@ -1,0 +1,53 @@
+artifact,metric,canary_kind,t0_value,c1_value_descriptive_v1,c2_value_candidate_v2,notes
+webui.db,file_bytes,all,876544,876544,876544,Exact byte size from scanner details.json
+webui.db,sha256_prefix12,all,390ff9886ee2,73422091acaf,73422091acaf,C1==C2 identical for webui.db and chroma.sqlite3; WAL/SHM differ
+webui.db,physical_occurrences,target,0,1,1,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db,physical_occurrences,retained,0,1,1,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db,physical_occurrences,negative_control,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-wal,file_bytes,all,127752,4152,4152,Exact byte size from scanner details.json
+webui.db-wal,sha256_prefix12,all,4926b4911e16,160a56e01ace,cac7e89f843c,Run-specific volatile WAL/SHM content
+webui.db-wal,physical_occurrences,target,10,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-wal,physical_occurrences,retained,4,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-wal,physical_occurrences,negative_control,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-shm,file_bytes,all,32768,32768,32768,Exact byte size from scanner details.json
+webui.db-shm,sha256_prefix12,all,c26be318f3ae,aa3965730f97,cfc3ec475c74,Run-specific volatile WAL/SHM content
+webui.db-shm,physical_occurrences,target,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-shm,physical_occurrences,retained,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+webui.db-shm,physical_occurrences,negative_control,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+vector_db/chroma.sqlite3,file_bytes,all,212992,212992,212992,Exact byte size from scanner details.json
+vector_db/chroma.sqlite3,sha256_prefix12,all,4f674e5dda3e,b0f64be08d02,b0f64be08d02,C1==C2 identical for webui.db and chroma.sqlite3; WAL/SHM differ
+vector_db/chroma.sqlite3,physical_occurrences,target,5,5,5,Raw UTF-8 marker count; no checkpoint trigger asserted
+vector_db/chroma.sqlite3,physical_occurrences,retained,4,4,4,Raw UTF-8 marker count; no checkpoint trigger asserted
+vector_db/chroma.sqlite3,physical_occurrences,negative_control,0,0,0,Raw UTF-8 marker count; no checkpoint trigger asserted
+uploads_combined,physical_occurrences,target,1,1,1,Combined store raw occurrences (scanner observations.json)
+uploads_combined,physical_occurrences,retained,1,1,1,Combined store raw occurrences (scanner observations.json)
+uploads_combined,physical_occurrences,negative_control,0,0,0,Combined store raw occurrences (scanner observations.json)
+webui_db_combined,physical_occurrences,target,10,1,1,Combined store raw occurrences (scanner observations.json)
+webui.db_logical_file_data,logical_records,target,1,1,1,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+webui_db_combined,physical_occurrences,retained,4,1,1,Combined store raw occurrences (scanner observations.json)
+webui.db_logical_file_data,logical_records,retained,1,1,1,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+webui_db_combined,physical_occurrences,negative_control,0,0,0,Combined store raw occurrences (scanner observations.json)
+webui.db_logical_file_data,logical_records,negative_control,0,0,0,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+vector_db_combined,physical_occurrences,target,5,5,5,Combined store raw occurrences (scanner observations.json)
+chroma_3_sqlite_storages,logical_records,target,3,3,3,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+vector_db_combined,physical_occurrences,retained,4,4,4,Combined store raw occurrences (scanner observations.json)
+chroma_3_sqlite_storages,logical_records,retained,3,3,3,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+vector_db_combined,physical_occurrences,negative_control,0,0,0,Combined store raw occurrences (scanner observations.json)
+chroma_3_sqlite_storages,logical_records,negative_control,0,0,0,"Distinct logical records unchanged across T0, C1, and C2 (0 DELETE)"
+webui.db_table:file,row_count,all,2,2,2,Read-only SQLite copy row count
+webui.db_table:user,row_count,all,3,3,3,Read-only SQLite copy row count
+webui.db_table:auth,row_count,all,3,3,3,Read-only SQLite copy row count
+webui.db_table:function,row_count,all,0,0,0,Read-only SQLite copy row count
+webui.db_table:channel_webhook,row_count,all,0,0,0,Read-only SQLite copy row count
+webui.db_table:automation,row_count,all,0,0,0,Read-only SQLite copy row count
+webui.db_table:knowledge,row_count,all,0,0,0,Read-only SQLite copy row count
+cache,files_count,all,83,83,83,100% SHA-256 identical T0==C1==C2
+cache,symlinks_count,all,30,30,30,100% symlink targets identical T0==C1==C2
+cache,marker_hits,all,0,0,0,Zero canary hits in cache/
+uploads_target,sha256_prefix12,target,c3ac2d70918f,c3ac2d70918f,c3ac2d70918f,Exact SHA-256 preserved
+uploads_retained,sha256_prefix12,retained,68ab95af27b5,68ab95af27b5,68ab95af27b5,Exact SHA-256 preserved
+timing,actual_W_s,all,n/a,40.005154,40.000651,"Sequential non-independent runs; C1 v1 policy, C2 v2 policy"
+timing,scheduling_deviation_s,all,n/a,0.005154,0.000651,Measured monotonic overshoot past t_deadline_s
+timing,window_exceeded,all,n/a,True,False,C1 evaluated at v1 0.001 s (preserved true); C2 evaluated at v2 0.1 s
+eligibility,storage_control_valid,all,n/a,True,True,Storage validity separate from matched-pair timing eligibility
+eligibility,matched_pair_timing_eligible,all,n/a,False,True,C1 excluded from primary matched timing comparison; C2 eligible under v2

@@ -31,6 +31,34 @@ DEFAULT_MIN_SKEW_TOLERANCE_S = 2.0
 DEFAULT_HTTP_TIMEOUT_MIN_S = 15.0
 DEFAULT_HTTP_TIMEOUT_FACTOR = 3.0
 DEFAULT_CLOCK_TOLERANCE_S = 0.001
+DEFAULT_NUMERIC_CONSISTENCY_TOL_S = 0.001
+MAX_NUMERIC_CONSISTENCY_TOL_S = 0.01
+MAX_SCHEDULING_TOLERANCE_S = 0.25
+
+
+def _is_finite_num(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    return math.isfinite(float(value))
+
+
+def _is_finite_pos(value: Any) -> bool:
+    return _is_finite_num(value) and float(value) > 0.0
+
+
+def _is_hex64(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _extract_policy_schema_version(timing: Any) -> int | None:
+    if not isinstance(timing, Mapping):
+        return None
+    if "policy_schema_version" not in timing or timing["policy_schema_version"] is None:
+        return 1
+    ver = timing["policy_schema_version"]
+    if isinstance(ver, bool) or not isinstance(ver, int) or ver not in (1, 2):
+        return None
+    return ver
 
 
 def _is_finite_non_neg(value: Any) -> bool:
@@ -391,30 +419,35 @@ def _check_branch_timing_coherence(
     role: str,
     w_obs_s: float,
     t_settle_min_s: float,
-    tol: float,
-) -> tuple[float | None, bool | None, list[str]]:
+    numeric_tol: float,
+    sched_tol: float,
+    *,
+    policy_version: int = 1,
+) -> tuple[float | None, bool | None, bool | None, float | None, list[str]]:
     errs: list[str] = []
     if not isinstance(timing, Mapping):
-        return None, None, [f"{role}_timing_missing_or_invalid"]
+        return None, None, None, None, [f"{role}_timing_missing_or_invalid"]
     if "interrupted" not in timing or not isinstance(timing["interrupted"], bool):
-        return None, None, [f"{role}_timing_interrupted_missing_or_not_bool"]
+        return None, None, None, None, [f"{role}_timing_interrupted_missing_or_not_bool"]
     if timing["interrupted"] is True:
         errs.append(f"{role}_timing_interrupted")
     if "completed" not in timing or timing["completed"] is not True:
-        return None, None, errs + [f"{role}_timing_incomplete_or_missing"]
+        return None, None, None, None, errs + [f"{role}_timing_incomplete_or_missing"]
 
     req = ("t_act0_s", "t_deadline_s", "t_stop_start_s", "actual_W_s", "post_response_settle_s", "window_exceeded")
     if role == "treatment":
         req = req + ("t_req_start_s", "t_req_end_s")
+    if policy_version == 2:
+        req = req + ("scheduling_deviation_s", "scheduling_oversleep_exceeded")
     if any(k not in timing for k in req):
-        return None, None, errs + [f"{role}_timing_missing_required_fields"]
+        return None, None, None, None, errs + [f"{role}_timing_missing_required_fields"]
 
-    num_keys = [k for k in req if k != "window_exceeded"]
+    num_keys = [k for k in req if k not in ("window_exceeded", "scheduling_oversleep_exceeded", "scheduling_deviation_s")]
     if any(not _is_finite_non_neg(timing[k]) for k in num_keys):
-        return None, None, errs + [f"{role}_timing_invalid_numeric"]
+        return None, None, None, None, errs + [f"{role}_timing_invalid_numeric"]
     exceeded = timing["window_exceeded"]
     if not isinstance(exceeded, bool):
-        return None, None, errs + [f"{role}_timing_window_exceeded_not_bool"]
+        return None, None, None, None, errs + [f"{role}_timing_window_exceeded_not_bool"]
 
     t_act0 = float(timing["t_act0_s"])
     t_deadline = float(timing["t_deadline_s"])
@@ -422,37 +455,67 @@ def _check_branch_timing_coherence(
     actual_w = float(timing["actual_W_s"])
     settle = float(timing["post_response_settle_s"])
 
-    if abs((t_act0 + w_obs_s) - t_deadline) > tol:
+    # Timestamp arithmetic, early-stop, and minimum-settling checks ALWAYS use numeric_tol!
+    if abs((t_act0 + w_obs_s) - t_deadline) > numeric_tol:
         errs.append(f"{role}_deadline_mismatch_w_obs")
-    if t_stop + tol < t_act0:
+    if t_stop + numeric_tol < t_act0:
         errs.append(f"{role}_stop_before_act0")
-    if abs((t_stop - t_act0) - actual_w) > tol:
+    if abs((t_stop - t_act0) - actual_w) > numeric_tol:
         errs.append(f"{role}_actual_w_inconsistent_with_timestamps")
-    if settle > actual_w + tol:
+    if settle > actual_w + numeric_tol:
         errs.append(f"{role}_settle_exceeds_elapsed_window")
-    if actual_w + tol < w_obs_s:
+    if actual_w + numeric_tol < w_obs_s:
         errs.append(f"{role}_stopped_before_common_deadline")
-    if settle + tol < t_settle_min_s:
+    if settle + numeric_tol < t_settle_min_s:
         errs.append(f"{role}_insufficient_post_response_settle")
 
+    oversleep_exceeded: bool | None = None
+    sched_dev_val: float | None = None
+
     if role == "control":
-        expected_exceeded = actual_w > (w_obs_s + tol)
+        target_stop = t_deadline
+        expected_exceeded = actual_w > (w_obs_s + sched_tol)
         if exceeded != expected_exceeded:
             errs.append("control_window_exceeded_flag_contradicts_timestamps")
-        if abs(settle - actual_w) > tol:
+        if abs(settle - actual_w) > numeric_tol:
             errs.append("control_settle_inconsistent_with_actual_w")
+        expected_oversleep = (t_stop - target_stop) > sched_tol
     else:
         t_rs = float(timing["t_req_start_s"])
         t_re = float(timing["t_req_end_s"])
-        if not (t_act0 <= t_rs + tol and t_rs <= t_re + tol and t_re <= t_stop + tol):
+        if not (t_act0 <= t_rs + numeric_tol and t_rs <= t_re + numeric_tol and t_re <= t_stop + numeric_tol):
             errs.append("treatment_request_timestamps_out_of_order")
-        if abs((t_stop - t_re) - settle) > tol:
+        if abs((t_stop - t_re) - settle) > numeric_tol:
             errs.append("treatment_settle_inconsistent_with_req_end")
-        expected_exceeded = (t_re + t_settle_min_s) > (t_deadline + tol)
+        target_stop = max(t_deadline, t_re + t_settle_min_s)
+        expected_exceeded = (t_re + t_settle_min_s) > (t_deadline + sched_tol)
         if exceeded != expected_exceeded:
             errs.append("treatment_window_exceeded_flag_contradicts_timestamps")
+        expected_oversleep = (t_stop - target_stop) > sched_tol
 
-    return actual_w, exceeded, errs
+    if policy_version == 2:
+        raw_over = timing["scheduling_oversleep_exceeded"]
+        raw_dev = timing["scheduling_deviation_s"]
+        if not isinstance(raw_over, bool):
+            errs.append(f"{role}_scheduling_oversleep_not_bool")
+            oversleep_exceeded = None
+        else:
+            oversleep_exceeded = raw_over
+            if raw_over != expected_oversleep:
+                errs.append(f"{role}_scheduling_oversleep_flag_contradicts_timestamps")
+        if not _is_finite_num(raw_dev):
+            errs.append(f"{role}_scheduling_deviation_invalid")
+            sched_dev_val = None
+        else:
+            sched_dev_val = round(float(raw_dev), 6)
+            expected_dev = t_stop - target_stop
+            if abs(float(raw_dev) - expected_dev) > numeric_tol:
+                errs.append(f"{role}_scheduling_deviation_inconsistent_with_timestamps")
+    else:
+        oversleep_exceeded = expected_oversleep
+        sched_dev_val = round(t_stop - target_stop, 6)
+
+    return actual_w, exceeded, oversleep_exceeded, sched_dev_val, errs
 
 
 def assess_timing_comparability(
@@ -463,13 +526,26 @@ def assess_timing_comparability(
     t_settle_min_s: Any,
     delta_max_s: Any,
     clock_tolerance_s: Any = DEFAULT_CLOCK_TOLERANCE_S,
+    numeric_consistency_tol_s: Any = None,
+    scheduling_tolerance_s: Any = None,
+    expected_policy_schema_version: int | None = None,
+    expected_policy_id: str | None = None,
+    expected_policy_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Validate full monotonic timestamp coherence and compare Branch C vs Branch D (Step D §4.3)."""
+    """Validate monotonic timestamp coherence and compare Branch C vs Branch D.
+
+    Supports both legacy v1 timing records (single `clock_tolerance_s` semantics preserved
+    verbatim) and v2 timing records (separating `numeric_consistency_tol_s` from
+    `scheduling_tolerance_s`, never widening `delta_max_s` or shrinking `t_settle_min_s`,
+    and refusing mixed policy versions or policy mismatches).
+    """
     if (
         not _is_finite_non_neg(w_obs_s)
         or not _is_finite_non_neg(t_settle_min_s)
         or not _is_finite_non_neg(delta_max_s)
         or not _is_finite_non_neg(clock_tolerance_s)
+        or (numeric_consistency_tol_s is not None and not _is_finite_pos(numeric_consistency_tol_s))
+        or (scheduling_tolerance_s is not None and not _is_finite_pos(scheduling_tolerance_s))
     ):
         return {
             "timing_status": "inconclusive",
@@ -486,10 +562,112 @@ def assess_timing_comparability(
     w_obs = float(w_obs_s)
     t_settle = float(t_settle_min_s)
     d_max = float(delta_max_s)
-    tol = float(clock_tolerance_s)
+    legacy_tol = float(clock_tolerance_s)
 
-    wc, c_exc, c_errs = _check_branch_timing_coherence(control_timing, "control", w_obs, t_settle, tol)
-    wd, d_exc, d_errs = _check_branch_timing_coherence(treatment_timing, "treatment", w_obs, t_settle, tol)
+    c_ver = _extract_policy_schema_version(control_timing)
+    d_ver = _extract_policy_schema_version(treatment_timing)
+    if c_ver is None or d_ver is None:
+        return {
+            "timing_status": "inconclusive",
+            "timing_matched": None,
+            "window_exceeded": None,
+            "actual_W_C_s": None,
+            "actual_W_D_s": None,
+            "actual_skew_s": None,
+            "abs_skew_s": None,
+            "clock_tolerance_s": legacy_tol,
+            "reasons": ["invalid_policy_schema_version"],
+        }
+
+    meta_reasons: list[str] = []
+    if c_ver != d_ver:
+        meta_reasons.append("mixed_policy_version")
+    if expected_policy_schema_version is not None and (c_ver != expected_policy_schema_version or d_ver != expected_policy_schema_version):
+        meta_reasons.append("policy_schema_version_mismatch")
+
+    def _branch_tols(timing: Mapping[str, Any], ver: int) -> tuple[float | None, float | None, list[str]]:
+        b_errs: list[str] = []
+        if ver == 1:
+            return legacy_tol, legacy_tol, b_errs
+        nt = timing.get("numeric_consistency_tol_s")
+        st = timing.get("scheduling_tolerance_s")
+        if not _is_finite_pos(nt) or float(nt) > MAX_NUMERIC_CONSISTENCY_TOL_S:
+            b_errs.append("invalid_numeric_consistency_tol_s")
+            nt_f: float | None = None
+        else:
+            nt_f = float(nt)
+        if not _is_finite_pos(st) or float(st) > MAX_SCHEDULING_TOLERANCE_S or float(st) >= min(d_max, t_settle):
+            b_errs.append("invalid_scheduling_tolerance_s")
+            st_f: float | None = None
+        else:
+            st_f = float(st)
+        if nt_f is not None and st_f is not None and st_f < nt_f:
+            b_errs.append("scheduling_tolerance_below_numeric_consistency_tol")
+        return nt_f, st_f, b_errs
+
+    c_nt, c_st, c_tol_errs = _branch_tols(control_timing, c_ver)
+    d_nt, d_st, d_tol_errs = _branch_tols(treatment_timing, d_ver)
+    if c_nt is None or c_st is None or d_nt is None or d_st is None:
+        return {
+            "timing_status": "inconclusive",
+            "timing_matched": None,
+            "window_exceeded": None,
+            "actual_W_C_s": None,
+            "actual_W_D_s": None,
+            "actual_skew_s": None,
+            "abs_skew_s": None,
+            "clock_tolerance_s": legacy_tol,
+            "reasons": meta_reasons + c_tol_errs + d_tol_errs,
+        }
+
+    meta_reasons.extend(c_tol_errs + d_tol_errs)
+
+    if c_ver == 2 and d_ver == 2:
+        c_pid = control_timing.get("policy_id")
+        d_pid = treatment_timing.get("policy_id")
+        if not isinstance(c_pid, str) or not c_pid.strip() or not isinstance(d_pid, str) or not d_pid.strip():
+            meta_reasons.append("timing_policy_id_missing")
+        elif c_pid != d_pid:
+            meta_reasons.append("timing_policy_id_mismatch")
+        elif expected_policy_id is not None and c_pid != expected_policy_id:
+            meta_reasons.append("timing_policy_id_mismatch")
+
+        c_sha = control_timing.get("policy_sha256")
+        d_sha = treatment_timing.get("policy_sha256")
+        if c_sha is not None or d_sha is not None or expected_policy_sha256 is not None:
+            if not _is_hex64(c_sha) or not _is_hex64(d_sha):
+                meta_reasons.append("timing_policy_sha256_mismatch")
+            elif c_sha != d_sha:
+                meta_reasons.append("timing_policy_sha256_mismatch")
+            elif expected_policy_sha256 is not None and c_sha != expected_policy_sha256:
+                meta_reasons.append("timing_policy_sha256_mismatch")
+
+        if abs(c_nt - d_nt) > 1e-12 or abs(c_st - d_st) > 1e-12:
+            meta_reasons.append("timing_policy_tolerance_mismatch")
+        if numeric_consistency_tol_s is not None and abs(c_nt - float(numeric_consistency_tol_s)) > 1e-12:
+            meta_reasons.append("timing_policy_tolerance_mismatch")
+        if scheduling_tolerance_s is not None and abs(c_st - float(scheduling_tolerance_s)) > 1e-12:
+            meta_reasons.append("timing_policy_tolerance_mismatch")
+        eff_policy_ver: int | None = 2
+        eff_policy_id: str | None = c_pid if (isinstance(c_pid, str) and c_pid == d_pid) else None
+        eff_num_tol = c_nt
+        eff_sched_tol = c_st
+    else:
+        eff_policy_ver = 1 if (c_ver == 1 and d_ver == 1) else None
+        eff_policy_id = None
+        eff_num_tol = min(c_nt, d_nt)
+        eff_sched_tol = min(c_st, d_st)
+        if expected_policy_id is not None:
+            meta_reasons.append("timing_policy_id_mismatch")
+        if expected_policy_sha256 is not None:
+            meta_reasons.append("timing_policy_sha256_mismatch")
+
+    wc, c_exc, c_over, c_dev, c_errs = _check_branch_timing_coherence(
+        control_timing, "control", w_obs, t_settle, c_nt, c_st, policy_version=c_ver
+    )
+    wd, d_exc, d_over, d_dev, d_errs = _check_branch_timing_coherence(
+        treatment_timing, "treatment", w_obs, t_settle, d_nt, d_st, policy_version=d_ver
+    )
     if wc is None or wd is None:
         return {
             "timing_status": "inconclusive",
@@ -499,22 +677,31 @@ def assess_timing_comparability(
             "actual_W_D_s": None if wd is None else round(wd, 4),
             "actual_skew_s": None,
             "abs_skew_s": None,
-            "clock_tolerance_s": tol,
-            "reasons": c_errs + d_errs,
+            "clock_tolerance_s": eff_sched_tol,
+            "numeric_consistency_tol_s": eff_num_tol,
+            "scheduling_tolerance_s": eff_sched_tol,
+            "policy_schema_version": eff_policy_ver,
+            "policy_id": eff_policy_id,
+            "reasons": meta_reasons + c_errs + d_errs,
         }
 
     skew = round(wd - wc, 4)
     abs_skew = round(abs(skew), 4)
-    reasons = c_errs + d_errs
+    reasons = meta_reasons + c_errs + d_errs
     if c_exc:
         reasons.append("control_window_exceeded")
+    if c_ver == 2 and c_over:
+        reasons.append("control_scheduling_oversleep_exceeded")
     if d_exc:
         reasons.append("window_exceeded")
-    if abs_skew > d_max + tol:
+    if d_ver == 2 and d_over:
+        reasons.append("treatment_scheduling_oversleep_exceeded")
+    # Inter-branch skew ALWAYS checked against delta_max_s + eff_num_tol (NEVER widened by scheduling_tolerance_s!).
+    if abs_skew > d_max + eff_num_tol:
         reasons.append("skew_exceeded_delta_max")
 
     matched = len(reasons) == 0
-    return {
+    out: dict[str, Any] = {
         "timing_status": "timing_matched" if matched else "timing_unmatched",
         "timing_matched": matched,
         "window_exceeded": d_exc,
@@ -525,6 +712,20 @@ def assess_timing_comparability(
         "W_obs_s": w_obs,
         "t_settle_min_s": t_settle,
         "delta_max_s": d_max,
-        "clock_tolerance_s": tol,
+        "clock_tolerance_s": eff_sched_tol,
         "reasons": reasons,
     }
+    if c_ver == 2 or d_ver == 2:
+        out.update({
+            "policy_schema_version": eff_policy_ver,
+            "policy_id": eff_policy_id,
+            "numeric_consistency_tol_s": eff_num_tol,
+            "scheduling_tolerance_s": eff_sched_tol,
+            "control_scheduling_deviation_s": c_dev,
+            "treatment_scheduling_deviation_s": d_dev,
+            "control_window_exceeded": c_exc,
+            "treatment_window_exceeded": d_exc,
+            "control_scheduling_oversleep_exceeded": c_over,
+            "treatment_scheduling_oversleep_exceeded": d_over,
+        })
+    return out

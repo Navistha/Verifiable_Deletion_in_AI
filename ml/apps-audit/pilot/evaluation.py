@@ -901,6 +901,12 @@ def evaluate_matched_pair(
     w_obs_s: Any = None,
     t_settle_min_s: Any = None,
     delta_max_s: Any = None,
+    clock_tolerance_s: Any = cal.DEFAULT_CLOCK_TOLERANCE_S,
+    numeric_consistency_tol_s: Any = None,
+    scheduling_tolerance_s: Any = None,
+    expected_policy_schema_version: int | None = None,
+    expected_policy_id: str | None = None,
+    expected_policy_sha256: str | None = None,
     delete_outcome: str | None = "unknown",
     over_deletion_evidence: Any = None,
     statistical_unit_meta: Any = None,
@@ -1008,6 +1014,12 @@ def evaluate_matched_pair(
         w_obs_s=w_obs_s,
         t_settle_min_s=t_settle_min_s,
         delta_max_s=delta_max_s,
+        clock_tolerance_s=clock_tolerance_s,
+        numeric_consistency_tol_s=numeric_consistency_tol_s,
+        scheduling_tolerance_s=scheduling_tolerance_s,
+        expected_policy_schema_version=expected_policy_schema_version,
+        expected_policy_id=expected_policy_id,
+        expected_policy_sha256=expected_policy_sha256,
     )
 
     hypotheses = _evaluate_hypotheses(
@@ -1258,13 +1270,35 @@ def validate_evaluation_record(record: Any) -> tuple[bool, list[str]]:
             d_max = timing.get("delta_max_s")
             abs_sk = timing.get("abs_skew_s")
             tol = timing.get("clock_tolerance_s")
-            if any(not cal._is_finite_non_neg(v) for v in (wc, wd, w_obs, d_max, abs_sk, tol)):
+            p_ver = timing.get("policy_schema_version")
+            if p_ver == 2:
+                num_tol = timing.get("numeric_consistency_tol_s")
+                sched_tol = timing.get("scheduling_tolerance_s")
+                if any(timing.get(fk) is not False for fk in ("control_window_exceeded", "treatment_window_exceeded", "control_scheduling_oversleep_exceeded", "treatment_scheduling_oversleep_exceeded")):
+                    errs.append("timing_matched_contradicts_v2_window_flags")
+                if (
+                    not cal._is_finite_pos(num_tol)
+                    or float(num_tol) > cal.MAX_NUMERIC_CONSISTENCY_TOL_S
+                    or not cal._is_finite_pos(sched_tol)
+                    or float(sched_tol) > cal.MAX_SCHEDULING_TOLERANCE_S
+                    or float(sched_tol) < float(num_tol)
+                ):
+                    errs.append("timing_matched_invalid_v2_tolerances")
+                    check_tol = None
+                else:
+                    check_tol = float(num_tol)
+                    if cal._is_finite_non_neg(d_max) and cal._is_finite_non_neg(timing.get("t_settle_min_s")):
+                        if float(sched_tol) >= min(float(d_max), float(timing["t_settle_min_s"])):
+                            errs.append("timing_matched_scheduling_tol_swallows_param")
+            else:
+                check_tol = float(tol) if cal._is_finite_non_neg(tol) else None
+            if check_tol is None or any(not cal._is_finite_non_neg(v) for v in (wc, wd, w_obs, d_max, abs_sk)):
                 errs.append("timing_matched_missing_numeric_evidence")
             elif (
-                float(wc) + float(tol) < float(w_obs)
-                or float(wd) + float(tol) < float(w_obs)
-                or float(abs_sk) > float(d_max) + float(tol)
-                or abs(float(abs_sk) - abs(float(wd) - float(wc))) > float(tol) + 0.002
+                float(wc) + check_tol < float(w_obs)
+                or float(wd) + check_tol < float(w_obs)
+                or float(abs_sk) > float(d_max) + check_tol
+                or abs(float(abs_sk) - abs(float(wd) - float(wc))) > check_tol + 0.002
             ):
                 errs.append("timing_matched_numeric_contradiction")
         elif tm is False and timing.get("timing_status") == "timing_matched":

@@ -36,13 +36,13 @@ FAKE_FILE_ID = "b15ea3f3-cea3-40eb-bc0a-596c28358c16"
 FAKE_UID = "synthetic-user-id-0001"
 
 
-def _control_branch(volume: str = "ml1-open-webui-p05f-c_data", port: int = 8311) -> pm.BranchSpec:
+def _control_branch(volume: str = "ml1-open-webui-p05f-c-synth_data", port: int = 8318) -> pm.BranchSpec:
     return pm.BranchSpec(
         role="control",
-        project_name="ml1-open-webui-p05f-c",
+        project_name="ml1-open-webui-p05f-c-synth",
         service_name="open-webui",
         volume_name=volume,
-        network_name="ml1-open-webui-p05f-c_default",
+        network_name="ml1-open-webui-p05f-c-synth_default",
         port=port,
         pinned_image=pm.PINNED_OPEN_WEBUI_IMAGE,
         source_archive_sha256="e" * 64,
@@ -200,9 +200,131 @@ class _SimClock:
 
 class RuntimeControlTest(unittest.TestCase):
     def test_refuses_baseline_and_calibration_volumes(self) -> None:
-        for vol in ("ml1-open-webui_data", "ml1-open-webui-p05f-cal1_data", "ml1-open-webui-p05f-fcal5_data"):
+        for vol in (
+            "ml1-open-webui_data",
+            "ml1-open-webui-p05f-cal1_data",
+            "ml1-open-webui-p05f-fcal5_data",
+            "ml1-open-webui-p05f-c_data",
+        ):
             with self.assertRaises(rct.ControlRunError):
-                rct.refuse_forbidden_control_target(project_name="ml1-open-webui-p05f-c", volume_name=vol, port=8311)
+                rct.refuse_forbidden_control_target(project_name="ml1-open-webui-p05f-c2", volume_name=vol, port=8318)
+        with self.assertRaises(rct.ControlRunError):
+            rct.refuse_forbidden_control_target(
+                project_name="ml1-open-webui-p05f-c", volume_name="ml1-open-webui-p05f-c2_data", port=8318
+            )
+
+    def test_v2_policy_records_normal_os_jitter_without_exceeding_window(self) -> None:
+        branch = pm.BranchSpec(
+            role="control",
+            project_name="ml1-open-webui-p05f-c2",
+            service_name="open-webui",
+            volume_name="ml1-open-webui-p05f-c2_data",
+            network_name="ml1-open-webui-p05f-c2_default",
+            port=8318,
+            pinned_image=pm.PINNED_OPEN_WEBUI_IMAGE,
+            source_archive_sha256="e" * 64,
+            source_run_id="open-webui-p05a-001",
+        )
+        v1_pol = _synth_policy()
+        v2_pol = tp.build_derived_timing_policy_v2(
+            policy_id="synth-policy-v2",
+            supersedes_policy_id="synth-policy",
+            supersedes_policy_sha256="2" * 64,
+            source_run_id="synth-run",
+            source_csv_sha256="1" * 64,
+            base_calibration_report=v1_pol["base_calibration_report"],
+            observed_action_proxy_p95_s=0.425,
+            configured_steady_state_healthcheck_s=15.0,
+            configured_hc_provenance="compose.yaml:healthcheck.interval",
+            policy_settle_floor_s=15.0,
+            policy_obs_buffer_s=10.0,
+            policy_delta_max_floor_s=2.0,
+            policy_http_timeout_floor_s=15.0,
+            numeric_consistency_tol_s=0.001,
+            scheduling_tolerance_s=0.1,
+            scheduling_tolerance_basis="synthetic jitter test",
+            scheduling_tolerance_benchmark_ref="synth-bench",
+            scheduling_tolerance_benchmark_summary={"n": 10},
+            evaluated_scheduling_candidates=[{"ms": 100, "selected": True}],
+            owner_selected=True,
+            selection_utc="2026-12-30T10:42:00Z",
+            selection_rationale="synth v2",
+            rejected_alternatives=[],
+            recalibration_triggers=[],
+            allow_synthetic_source=True,
+        )
+        cfg = _compose_cfg(branch)
+        live = _live_ins(branch)
+        stopped = _stopped_ins(branch)
+        img = _img_ins()
+        clk = _SimClock()
+        insp_count = 0
+        final_slept = [False]
+
+        def jitter_sleep(dt: float) -> None:
+            clk.sleep(dt)
+            if not final_slept[0] and dt < 0.25 and clk.t >= 52.0:
+                # Simulate +18ms macOS wake overshoot on the final deadline sleep.
+                clk.sleep(0.018)
+                final_slept[0] = True
+
+        def runner(argv: Any, timeout_s: float) -> rc.CmdOutcome:
+            nonlocal insp_count
+            cmd = list(argv)
+            if "config" in cmd:
+                return rc.CmdOutcome(0, json.dumps(cfg), "")
+            if "up" in cmd or "stop" in cmd:
+                clk.sleep(2.0)
+                return rc.CmdOutcome(0, "", "")
+            if "ps" in cmd:
+                return rc.CmdOutcome(0, FAKE_CID + "\n", "")
+            if cmd[:3] == ["docker", "image", "inspect"]:
+                return rc.CmdOutcome(0, json.dumps([img]), "")
+            if cmd[:2] == ["docker", "inspect"] and "{{json .State.Health.Log}}" in cmd:
+                return rc.CmdOutcome(0, "[]", "")
+            if cmd[:2] == ["docker", "inspect"]:
+                insp_count += 1
+                return rc.CmdOutcome(0, json.dumps([live if insp_count == 1 else stopped]), "")
+            if cmd[:2] == ["docker", "stats"]:
+                return rc.CmdOutcome(0, "707MiB / 3GiB|23.0%|0.7%|6kB / 8kB|0B / 45MB", "")
+            return rc.CmdOutcome(1, "", f"unexpected: {cmd}")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cp = root / "creds.json"
+            mp = root / "mappings.json"
+            cp.write_text(json.dumps({"users": {"c1": {"kind": "target", "email": "t@e.invalid", "password": "pw"}}}), encoding="utf-8")
+            mp.write_text(json.dumps({"files": {"c1": {"app_user_id": FAKE_UID, "app_file_id": FAKE_FILE_ID}}}), encoding="utf-8")
+            res = rct.run_live_control_branch(
+                run_id="r3-c2-test",
+                pair_id="pair-test-2",
+                branch=branch,
+                timing_policy_doc=v2_pol,
+                timing_policy_sha256="a" * 64,
+                compose_file=root / "compose.yaml",
+                override_file=root / "override.yaml",
+                env_file=root / ".env",
+                credentials_path=cp,
+                mappings_path=mp,
+                disk_path=root,
+                expected_baseline_secret_sha256=FAKE_SECRET_SHA256,
+                expected_architecture="arm64",
+                runner=runner,
+                opener=_Opener(),
+                clock=clk,
+                sleeper=jitter_sleep,
+                allow_synthetic_policy=True,
+            )
+        self.assertTrue(res["completed"], res)
+        self.assertEqual(res["policy_schema_version"], 2)
+        self.assertEqual(res["timing"]["policy_schema_version"], 2)
+        self.assertEqual(res["timing"]["policy_id"], "synth-policy-v2")
+        self.assertEqual(res["timing"]["policy_sha256"], "a" * 64)
+        self.assertEqual(res["timing"]["numeric_consistency_tol_s"], 0.001)
+        self.assertEqual(res["timing"]["scheduling_tolerance_s"], 0.1)
+        self.assertFalse(res["timing"]["window_exceeded"])
+        self.assertFalse(res["timing"]["scheduling_oversleep_exceeded"])
+        self.assertEqual(res["delete_requests_sent"], 0)
 
     def test_live_control_happy_path_enforces_40s_window_and_zero_delete(self) -> None:
         branch = _control_branch()

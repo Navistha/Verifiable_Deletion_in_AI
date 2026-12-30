@@ -167,6 +167,83 @@ class TimingPolicyTest(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("policy_source_not_measured", errs)
 
+    def test_v2_policy_separates_numeric_and_scheduling_tolerances_and_rejects_v1_swap(self) -> None:
+        base_rep, proxy_p95, csv_sha = _load_fresh_fcal_report()
+        v1_path = REPO_ROOT / "experiments" / "ml1" / "open-webui-p05f-r3-control-001" / "timing-freeze.json"
+        v1_sha = hashlib.sha256(v1_path.read_bytes()).hexdigest()
+
+        v2 = tp.build_derived_timing_policy_v2(
+            policy_id="test-r3-freeze-v2",
+            supersedes_policy_id="open-webui-r3-timing-freeze-001",
+            supersedes_policy_sha256=v1_sha,
+            source_run_id="open-webui-p05f-fcal-001",
+            source_csv_sha256=csv_sha,
+            base_calibration_report=base_rep,
+            observed_action_proxy_p95_s=proxy_p95,
+            configured_steady_state_healthcheck_s=15.0,
+            configured_hc_provenance="ml/apps-audit/deployments/open-webui/compose.yaml:healthcheck.interval",
+            policy_settle_floor_s=15.0,
+            policy_obs_buffer_s=10.0,
+            policy_delta_max_floor_s=2.0,
+            policy_http_timeout_floor_s=15.0,
+            numeric_consistency_tol_s=0.001,
+            scheduling_tolerance_s=0.1,
+            scheduling_tolerance_basis="non-application macOS monotonic sleep benchmark (max 5.0975ms, n=150)",
+            scheduling_tolerance_benchmark_ref="ml1-monotonic-sleep-jitter-2026-12-30",
+            scheduling_tolerance_benchmark_summary={"n": 150, "max_ms": 5.0975},
+            evaluated_scheduling_candidates=[{"ms": 1, "selected": False}, {"ms": 100, "selected": True}],
+            owner_selected=True,
+            selection_utc="2026-12-30T10:42:00Z",
+            selection_rationale="Separate arithmetic consistency from real-clock OS wake jitter.",
+            rejected_alternatives=[],
+            recalibration_triggers=["os_change"],
+        )
+        ok, errs = tp.validate_timing_policy(
+            v2,
+            expected_schema_version=2,
+            expected_policy_id="test-r3-freeze-v2",
+            expected_w_obs_s=40.0,
+            expected_t_settle_min_s=15.0,
+            expected_delta_max_s=2.0,
+            expected_http_timeout_s=15.0,
+            expected_numeric_consistency_tol_s=0.001,
+            expected_scheduling_tolerance_s=0.1,
+            require_frozen_measured=True,
+        )
+        self.assertTrue(ok, errs)
+
+        # v1 policy MUST NOT pass expected_schema_version=2 or separate clock tolerances.
+        import json
+        v1_doc = json.loads(v1_path.read_text(encoding="utf-8"))
+        self.assertTrue(tp.validate_timing_policy(v1_doc, expected_schema_version=1)[0])
+        ok_swap, errs_swap = tp.validate_timing_policy(
+            v1_doc, expected_schema_version=2, expected_scheduling_tolerance_s=0.1
+        )
+        self.assertFalse(ok_swap)
+        self.assertIn("policy_schema_version_mismatch", errs_swap)
+        self.assertIn("policy_v1_does_not_define_separate_clock_tolerances", errs_swap)
+
+        # Refuse excessive scheduling tolerance or flag tampering.
+        with self.assertRaises(ValueError):
+            tp.build_derived_timing_policy_v2(
+                policy_id="bad", supersedes_policy_id="v1", supersedes_policy_sha256=v1_sha,
+                source_run_id="r", source_csv_sha256=csv_sha, base_calibration_report=base_rep,
+                observed_action_proxy_p95_s=proxy_p95, configured_steady_state_healthcheck_s=15.0,
+                configured_hc_provenance="compose.yaml", policy_settle_floor_s=15.0,
+                policy_obs_buffer_s=10.0, policy_delta_max_floor_s=2.0, policy_http_timeout_floor_s=15.0,
+                numeric_consistency_tol_s=0.001, scheduling_tolerance_s=2.0,
+                scheduling_tolerance_basis="too wide", scheduling_tolerance_benchmark_ref="b",
+                scheduling_tolerance_benchmark_summary={}, evaluated_scheduling_candidates=[{"ms": 2000}],
+                owner_selected=True, selection_utc="2026-12-30T10:42:00Z", selection_rationale="bad",
+                rejected_alternatives=[], recalibration_triggers=[],
+            )
+        tampered = copy.deepcopy(v2)
+        tampered["retroactively_qualifies_prior_runs"] = True
+        self.assertFalse(tp.validate_timing_policy(tampered, expected_schema_version=2)[0])
+        tampered2 = copy.deepcopy(v2)
+        tampered2["clock_tolerances"]["never_widens_delta_max_s"] = False
+        self.assertFalse(tp.validate_timing_policy(tampered2, expected_schema_version=2)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

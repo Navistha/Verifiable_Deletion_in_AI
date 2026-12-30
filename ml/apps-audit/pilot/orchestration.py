@@ -163,6 +163,7 @@ def run_simulated_pilot(
     *,
     prep_report: Any = None,
     calibration_report: Any = None,
+    timing_policy_doc: Any = None,
     timing_mode: str = "qualified_workflow",
     expected_registry: Any = None,
     w_obs_s: float = 20.0,
@@ -275,6 +276,28 @@ def run_simulated_pilot(
     _step("preflight_verified", "f2_prep_report_verified")
 
     # Explicit F3 calibration integration vs explicit synthetic demo parameters.
+    policy_ver = 1
+    policy_id: str | None = None
+    num_tol_s = cal.DEFAULT_CLOCK_TOLERANCE_S
+    sched_tol_s = cal.DEFAULT_CLOCK_TOLERANCE_S
+    if timing_policy_doc is not None:
+        import timing_policy as tp
+        tp_ok, tp_errs = tp.validate_timing_policy(
+            timing_policy_doc,
+            expected_schema_version=tp.POLICY_SCHEMA_VERSION_V2,
+            expected_w_obs_s=w_obs_s,
+            expected_t_settle_min_s=t_settle_min_s,
+            expected_delta_max_s=delta_max_s,
+            require_frozen_measured=False,
+            allow_synthetic_source=True,
+        )
+        if not tp_ok:
+            _step("invalidated_pair", f"timing_policy_handoff_failed:{','.join(tp_errs[:4])}")
+            return _finish("Supply a valid v2 timing_policy_doc matching timing parameters.")
+        policy_ver = 2
+        policy_id = str(timing_policy_doc["policy_id"])
+        num_tol_s = float(timing_policy_doc["clock_tolerances"]["numeric_consistency_tol_s"])
+        sched_tol_s = float(timing_policy_doc["clock_tolerances"]["scheduling_tolerance_s"])
     if timing_mode == "qualified_workflow":
         cal_ok, cal_reasons = cal.validate_calibration_report(
             calibration_report,
@@ -344,10 +367,22 @@ def run_simulated_pilot(
         "t_deadline_s": round(c_deadline, 4),
         "t_stop_start_s": round(c_stop, 4),
         "actual_W_s": c_actual_w,
-        "window_exceeded": c_actual_w > float(w_obs_s) + 0.001,
+        "window_exceeded": c_actual_w > float(w_obs_s) + sched_tol_s,
         "post_response_settle_s": c_actual_w,
         "completed": True,
         "interrupted": False,
+        **(
+            {
+                "policy_schema_version": 2,
+                "policy_id": policy_id,
+                "numeric_consistency_tol_s": num_tol_s,
+                "scheduling_tolerance_s": sched_tol_s,
+                "scheduling_deviation_s": round(c_stop - c_deadline, 6),
+                "scheduling_oversleep_exceeded": (c_stop - c_deadline) > sched_tol_s,
+            }
+            if policy_ver == 2
+            else {}
+        ),
     }
     completed_storage_stages.append("start_control_container")
     _step("control_quiesced", "simulated_control_exit_0")
@@ -396,7 +431,7 @@ def run_simulated_pilot(
     _step(next_action_state, f"simulated_delete:{resp.kind}")
 
     target_stop = max(d_deadline, d_req_end + float(t_settle_min_s))
-    window_exceeded = (d_req_end + float(t_settle_min_s)) > (d_deadline + 0.001)
+    window_exceeded = (d_req_end + float(t_settle_min_s)) > (d_deadline + sched_tol_s)
     clk.advance(max(0.0, target_stop - clk()))
     d_stop = clk()
     d_settle = round(d_stop - d_req_end, 4)
@@ -413,6 +448,18 @@ def run_simulated_pilot(
         "post_response_settle_s": d_settle,
         "completed": True,
         "interrupted": False,
+        **(
+            {
+                "policy_schema_version": 2,
+                "policy_id": policy_id,
+                "numeric_consistency_tol_s": num_tol_s,
+                "scheduling_tolerance_s": sched_tol_s,
+                "scheduling_deviation_s": round(d_stop - target_stop, 6),
+                "scheduling_oversleep_exceeded": (d_stop - target_stop) > sched_tol_s,
+            }
+            if policy_ver == 2
+            else {}
+        ),
     }
     completed_storage_stages.append("start_treatment_container")
     _step("treatment_quiesced", "simulated_treatment_exit_0")
@@ -446,6 +493,16 @@ def run_simulated_pilot(
         w_obs_s=w_obs_s,
         t_settle_min_s=t_settle_min_s,
         delta_max_s=delta_max_s,
+        **(
+            {
+                "numeric_consistency_tol_s": num_tol_s,
+                "scheduling_tolerance_s": sched_tol_s,
+                "expected_policy_schema_version": 2,
+                "expected_policy_id": policy_id,
+            }
+            if policy_ver == 2
+            else {}
+        ),
         delete_outcome=delete_outcome,
         over_deletion_evidence=over_deletion_evidence,
         statistical_unit_meta=statistical_unit_meta,

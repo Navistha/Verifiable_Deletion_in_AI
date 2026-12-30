@@ -1,0 +1,267 @@
+{
+  "base_calibration_report": {
+    "async_hooks_observed": false,
+    "candidate_parameters": {
+      "W_obs_s": 20.075,
+      "basis": "non_deletion_p95_plus_explicit_headroom",
+      "delta_max_s": 2.0,
+      "freeze_permitted": true,
+      "http_timeout_s": 15.0,
+      "requires_owner_freeze_before_branch_c": true,
+      "t_settle_min_s": 5.0
+    },
+    "empty_hooks_do_not_prove_completion": true,
+    "evidence_origin": "measured",
+    "format": "ml1-p05-calibration",
+    "heuristic_limitation": "small_sample_p95_is_pilot_sizing_heuristic_not_tail_bound",
+    "hook_counts_incomplete": false,
+    "measured_provenance_verified": true,
+    "measures_delete_latency": false,
+    "min_samples_used": 5,
+    "not_real_calibration": false,
+    "observed_stats_s": {
+      "get_file_p95_s": 0.058,
+      "max_healthcheck_interval_s": 5.075,
+      "shutdown_p95_s": 2.366,
+      "signin_p95_s": 0.377,
+      "startup_p95_s": 21.121
+    },
+    "provenance_refs": [
+      "open-webui-p05f-fcal-001:fcal1-c01",
+      "open-webui-p05f-fcal-001:fcal2-c01",
+      "open-webui-p05f-fcal-001:fcal3-c01",
+      "open-webui-p05f-fcal-001:fcal4-c01",
+      "open-webui-p05f-fcal-001:fcal5-c01"
+    ],
+    "proves_async_completion": false,
+    "provisional": true,
+    "reasons": [],
+    "rejected_sample_count": 0,
+    "rejected_samples": [],
+    "schema_version": 4,
+    "status": "provisional_candidates_computed",
+    "synthetic_only": false,
+    "valid_sample_count": 5
+  },
+  "clock_tolerances": {
+    "evaluated_candidates": [
+      {
+        "disposition": "rejected_exceeded_by_90pct_of_idle_macos_sleeps",
+        "headroom_over_idle_max": 0.2,
+        "idle_exceedances_of_150": 135,
+        "pct_of_delta_max_2s": 0.05,
+        "scheduling_tolerance_ms": 1,
+        "scheduling_tolerance_s": 0.001,
+        "selected": false
+      },
+      {
+        "disposition": "rejected_insufficient_headroom_1.96x_under_vm_load",
+        "headroom_over_idle_max": 1.96,
+        "idle_exceedances_of_150": 0,
+        "pct_of_delta_max_2s": 0.5,
+        "scheduling_tolerance_ms": 10,
+        "scheduling_tolerance_s": 0.01,
+        "selected": false
+      },
+      {
+        "disposition": "viable_but_tighter_under_transient_vm_spikes_vs_100ms",
+        "headroom_over_idle_max": 9.81,
+        "idle_exceedances_of_150": 0,
+        "pct_of_delta_max_2s": 2.5,
+        "scheduling_tolerance_ms": 50,
+        "scheduling_tolerance_s": 0.05,
+        "selected": false
+      },
+      {
+        "disposition": "selected_19.6x_idle_headroom_0.25pct_of_W_obs_5pct_of_delta_max",
+        "headroom_over_idle_max": 19.62,
+        "idle_exceedances_of_150": 0,
+        "pct_of_delta_max_2s": 5.0,
+        "scheduling_tolerance_ms": 100,
+        "scheduling_tolerance_s": 0.1,
+        "selected": true
+      },
+      {
+        "disposition": "rejected_unnecessarily_loose_without_empirical_need",
+        "headroom_over_idle_max": 49.04,
+        "idle_exceedances_of_150": 0,
+        "pct_of_delta_max_2s": 12.5,
+        "scheduling_tolerance_ms": 250,
+        "scheduling_tolerance_s": 0.25,
+        "selected": false
+      }
+    ],
+    "never_loosens_numeric_consistency_tol_s": true,
+    "never_reduces_t_settle_min_s": true,
+    "never_widens_delta_max_s": true,
+    "numeric_consistency_tol_s": 0.001,
+    "retroactively_qualifies_prior_runs": false,
+    "scheduling_tolerance_basis": "Empirically bounded from independent non-application macOS monotonic sleep jitter (n=150: median 4.97 ms, p95 5.05 ms, max 5.10 ms; 135/150 exceed 1 ms). Selected 100 ms provides 19.6x headroom over idle max while remaining 0.25% of W_obs (40 s), 0.67% of t_settle_min (15 s), and 5.0% of delta_max (2 s). Does NOT retroactively qualify historical runs.",
+    "scheduling_tolerance_benchmark_ref": "ml1-monotonic-sleep-jitter-2026-12-30",
+    "scheduling_tolerance_benchmark_summary": {
+      "benchmark_csv": "experiments/ml1/open-webui-p05f-r3-control-002/monotonic-sleep-benchmark.csv",
+      "benchmark_csv_sha256": "b703bfe2b462d836ae7595f69c741413ba1655676f8dd04d85d51c844979f174",
+      "benchmark_id": "ml1-monotonic-sleep-jitter-2026-12-30",
+      "captured_utc": "2026-12-30T10:40:03Z",
+      "clock_implementation": "mach_absolute_time() (monotonic=True, adjustable=False, resolution=41.67ns)",
+      "combined_max_ms": 5.0975,
+      "combined_median_ms": 4.9667,
+      "combined_min_ms": 0.17,
+      "combined_p95_ms": 5.0527,
+      "combined_p99_ms": 5.0715,
+      "docker_or_app_involved": false,
+      "exceed_100ms": 0,
+      "exceed_10ms": 0,
+      "exceed_1ms": 135,
+      "exceed_50ms": 0,
+      "exceed_5ms": 73,
+      "limitation": "Measured under normal desktop idle load (loadavg 2.24-3.48), not synthetic CPU saturation; heavy host load or power-management timer coalescing can exceed 5.1 ms.",
+      "loadavg_end": [
+        2.235,
+        2.866,
+        2.847
+      ],
+      "loadavg_start": [
+        3.48,
+        3.227,
+        2.964
+      ],
+      "machine": "arm64",
+      "os": "macOS-27.0-arm64-arm-64bit",
+      "python_version": "3.11.15",
+      "scenarios": {
+        "chunked_deadline_3_0s": {
+          "exceed_100ms": 0,
+          "exceed_10ms": 0,
+          "exceed_1ms": 8,
+          "exceed_50ms": 0,
+          "exceed_5ms": 3,
+          "max_ms": 5.0639,
+          "mean_ms": 3.2479,
+          "median_ms": 3.5556,
+          "min_ms": 0.5272,
+          "n": 10,
+          "p95_ms": 5.0627,
+          "p99_ms": 5.0637,
+          "poll_cap_s": 0.25,
+          "target_s": 3.0
+        },
+        "poll_0_25s": {
+          "exceed_100ms": 0,
+          "exceed_10ms": 0,
+          "exceed_1ms": 108,
+          "exceed_50ms": 0,
+          "exceed_5ms": 61,
+          "max_ms": 5.0975,
+          "mean_ms": 3.9201,
+          "median_ms": 5.0214,
+          "min_ms": 0.17,
+          "n": 120,
+          "p95_ms": 5.049,
+          "p99_ms": 5.0685,
+          "target_s": 0.25
+        },
+        "sleep_1_0s": {
+          "exceed_100ms": 0,
+          "exceed_10ms": 0,
+          "exceed_1ms": 19,
+          "exceed_50ms": 0,
+          "exceed_5ms": 9,
+          "max_ms": 5.0732,
+          "mean_ms": 3.9666,
+          "median_ms": 4.9231,
+          "min_ms": 0.5532,
+          "n": 20,
+          "p95_ms": 5.0535,
+          "p99_ms": 5.0692,
+          "target_s": 1.0
+        }
+      },
+      "total_n": 150
+    },
+    "scheduling_tolerance_s": 0.1
+  },
+  "configured_policy_inputs": {
+    "configured_hc_label": "configured_not_measured",
+    "configured_hc_provenance": "ml/apps-audit/deployments/open-webui/compose.yaml:healthcheck.interval",
+    "configured_steady_state_healthcheck_s": 15.0,
+    "policy_delta_max_floor_s": 2.0,
+    "policy_http_timeout_floor_s": 15.0,
+    "policy_obs_buffer_s": 10.0,
+    "policy_settle_floor_s": 15.0
+  },
+  "format": "ml1-p05-timing-policy",
+  "historical_samples_pooled": false,
+  "measured_inputs_preserved": {
+    "evidence_origin": "measured",
+    "observed_action_proxy_p95_s": 0.434461,
+    "observed_startup_healthcheck_max_s": 5.075,
+    "observed_stats_s": {
+      "get_file_p95_s": 0.058,
+      "max_healthcheck_interval_s": 5.075,
+      "shutdown_p95_s": 2.366,
+      "signin_p95_s": 0.377,
+      "startup_p95_s": 21.121
+    },
+    "valid_sample_count": 5
+  },
+  "measures_delete_latency": false,
+  "owner_selected": true,
+  "pilot_sizing_policy_only": true,
+  "policy_id": "open-webui-r3-timing-freeze-002",
+  "proves_async_completion": false,
+  "recalibration_triggers": [
+    "open_webui_version_or_digest_change",
+    "docker_engine_or_host_os_change",
+    "host_cpu_or_memory_contention_causing_wake_jitter_gt_50ms",
+    "compose_healthcheck_interval_or_start_period_change",
+    "observed_delete_latency_exceeds_25s"
+  ],
+  "rejected_alternatives": [
+    {
+      "candidate": "Retroactively widen v1 clock_tolerance_s for open-webui-p05f-r3-c-001",
+      "reason": "Violates prospective protocol rules and creates window_exceeded flag contradiction reproduced externally."
+    },
+    {
+      "candidate": "1 ms scheduling tolerance (old SimClock default)",
+      "reason": "Exceeded by 135/150 (90%) of idle non-application macOS monotonic sleeps."
+    },
+    {
+      "candidate": "10 ms scheduling tolerance",
+      "reason": "Only 1.96x headroom over idle max (5.10 ms); fragile under Docker VM load."
+    },
+    {
+      "candidate": "50 ms scheduling tolerance",
+      "reason": "Viable (9.8x headroom), but narrower margin against transient host spikes with negligible precision gain (0.125% vs 0.25% of 40 s)."
+    },
+    {
+      "candidate": "250 ms scheduling tolerance",
+      "reason": "Unnecessarily loose (12.5% of delta_max=2.0 s) without measured justification."
+    }
+  ],
+  "retroactively_qualifies_prior_runs": false,
+  "retrospective_adjustment_permitted": false,
+  "schema_version": 2,
+  "selected_parameters": {
+    "W_obs_s": 40.0,
+    "basis": "derived_policy_floor_over_measured_calibration",
+    "delta_max_s": 2.0,
+    "http_timeout_s": 15.0,
+    "t_settle_min_s": 15.0
+  },
+  "selection_rationale": "Prospective v2 timing policy retaining W_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0, and http_timeout_s=15.0 while separating 1 ms timestamp arithmetic consistency from 100 ms OS wake scheduling tolerance based on independent monotonic sleep measurements. Never widens delta_max_s or reduces t_settle_min_s; preserves v1 policy and historical open-webui-p05f-r3-c-001 unchanged.",
+  "selection_utc": "2026-12-30T10:42:30Z",
+  "source_csv_sha256": "faec910f9ac45ad656a1ffd2712749e92dc8c53d019a9ef0940c5ea7d1c3a2de",
+  "source_evidence_origin": "measured",
+  "source_run_id": "open-webui-p05f-fcal-001",
+  "status": "frozen_for_r3_pilot_v2",
+  "supersedes_policy_id": "open-webui-r3-timing-freeze-001",
+  "supersedes_policy_sha256": "b5443b5a65fbee8410fe3f94eaf3e4e3470def058bf295a393c517afaef98f2c",
+  "transformation": {
+    "effective_hc_scheduling_floor_s": 15.0,
+    "formula": "W_obs_s = max(max(obs_hc_max, cfg_hc), obs_action_proxy_p95) + max(settle_floor, 2*obs_action_proxy_p95) + obs_buffer",
+    "policy_hc_headroom_over_observed_s": 9.925,
+    "policy_settle_headroom_over_base_s": 10.0,
+    "policy_w_obs_headroom_over_base_s": 19.925
+  }
+}
