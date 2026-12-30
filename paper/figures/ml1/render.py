@@ -245,9 +245,90 @@ def native_delete_flow():
     (OUT / "open-webui-native-delete.svg").write_text("\n".join(svg) + "\n", encoding="utf-8")
 
 
+def calibration_plot():
+    cal_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-r1-r2-001/calibration-samples.csv"
+    with cal_csv.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    if len(rows) < 5:
+        raise ValueError("Expected at least 5 calibration samples")
+
+    max_startup = max(float(r["startup_s"]) for r in rows)
+    y_top = 175
+    chart_h = 265
+    y_base = y_top + chart_h
+    scale_max = 30.0
+    if max_startup > scale_max:
+        scale_max = float(int(max_startup) + 5)
+
+    body = [
+        label(42, 130, "Container startup-to-healthy duration (s) across 6 non-deletion cycles (0 DELETE requests)", 17, INK, 700, "start"),
+    ]
+    # Grid lines and y-axis ticks
+    for tick in (0, 5, 10, 15, 20, 25, 30):
+        yy = y_base - (tick / scale_max) * chart_h
+        body.append(f'<line x1="88" y1="{yy:.1f}" x2="940" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(78, yy + 5, str(tick), 13, MUTED, 400, "end"))
+
+    # Bars
+    slot_w = 820 / len(rows)
+    bar_w = 78
+    for i, r in enumerate(rows):
+        val = float(r["startup_s"])
+        bar_h = (val / scale_max) * chart_h
+        cx = 104 + slot_w * i + slot_w / 2
+        x = cx - bar_w / 2
+        y = y_base - bar_h
+        if r["clone_id"] == "cal2":
+            fill = BLUE
+            tag = "fresh clone"
+        elif r["cycle_index"] == "1":
+            fill = AMBER
+            tag = "cold boot"
+        else:
+            fill = GREEN
+            tag = "warm restart"
+        body += [
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w}" height="{bar_h:.1f}" rx="5" fill="{fill}"/>',
+            label(cx, y - 9, f"{val:.2f}s", 14, INK, 700),
+            label(cx, y_base + 22, r["sample_id"], 13, INK, 700),
+            label(cx, y_base + 40, tag, 11.5, MUTED, 400),
+        ]
+
+    # Bottom summary strip (spans, HC provenance count, and memory labels derived from CSV)
+    signin_vals = [float(r["signin_s"]) for r in rows]
+    get_vals = [float(r["get_file_s"]) for r in rows]
+    shut_vals = [float(r["shutdown_s"]) for r in rows]
+    hc_fallback_n = sum(1 for r in rows if r.get("healthcheck_interval_source") == "configured_default_fallback")
+    cal1_c1 = next(r for r in rows if r["sample_id"] == "cal1-c01")
+    cal1_warm_mem = [float(r["mem_usage"].split("MiB")[0]) for r in rows if r["clone_id"] == "cal1" and r["cycle_index"] != "1"]
+    cal2_c1 = next(r for r in rows if r["sample_id"] == "cal2-c01")
+    c1_ram = cal1_c1["mem_usage"].split(" / ")[0]
+    c1_io = cal1_c1["block_io"].split(" / ")[0]
+    c2_ram = cal2_c1["mem_usage"].split(" / ")[0]
+    summary_y = 502
+    body += [
+        box(42, summary_y, 916, 52, "#f4f7f9"),
+        label(500, summary_y + 21,
+              f"Other spans (n={len(rows)}): signin {min(signin_vals):.3f}-{max(signin_vals):.3f}s  |  "
+              f"GET file {min(get_vals):.3f}-{max(get_vals):.3f}s  |  "
+              f"shutdown {min(shut_vals):.2f}-{max(shut_vals):.2f}s",
+              14, INK, 700),
+        label(500, summary_y + 42,
+              f"amber = cal1-c01 ({c1_io} read, {c1_ram}) | green = cal1 c02-c05 ({min(cal1_warm_mem):.1f}-{max(cal1_warm_mem):.1f}MiB) | blue = cal2-c01 ({c2_ram}); causes not isolated",
+              11.5, MUTED, 400),
+    ]
+    write("p05f-r2-calibration.svg",
+          "Non-deletion timing calibration (Open WebUI 0.13.5, n=6)",
+          "HISTORICAL NON-DELETION DATA   /   OPEN WEBUI 0.13.5   /   ZERO DELETE REQUESTS",
+          body,
+          f"Source: open-webui-p05f-r1-r2-001 ({hc_fallback_n}/{len(rows)} HC=15s fallback). F3 W_obs=30s; NOT frozen, NOT deletion latency.",
+          note_size=13.5)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
+    calibration_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],

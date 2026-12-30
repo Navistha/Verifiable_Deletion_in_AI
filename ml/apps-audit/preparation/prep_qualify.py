@@ -450,6 +450,7 @@ def evaluate_preparation(
     storage_stage_id: Any = "t0_archive_export",
     completed_storage_stages: Any = (),
     unverified_reclaimed_docker_gib: Any = 0.0,
+    compose_cli_json_defaults: bool = False,
 ) -> dict[str, Any]:
     """Run complete offline F2A qualification across identity, provenance, archive, clones, Compose, and storage."""
     # 1. Identity & plan structural guard (never dereference malformed plan objects).
@@ -557,6 +558,7 @@ def evaluate_preparation(
             treatment_compose_config,
             expected_baseline_secret_sha256=expected_baseline_secret_sha256,
             require_baseline_secret_match=True,
+            compose_cli_json_defaults=compose_cli_json_defaults,
         )
         compose_ok = bool(compose_report["compose_pair_ok"])
         all_statuses.append(compose_report["status"])

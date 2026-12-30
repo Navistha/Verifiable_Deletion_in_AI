@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>Non-deletion timing calibration (Open WebUI 0.13.5, n=6)</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">HISTORICAL NON-DELETION DATA   /   OPEN WEBUI 0.13.5   /   ZERO DELETE REQUESTS</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Non-deletion timing calibration (Open WebUI 0.13.5, n=6)</text>
+<text x="42" y="130" text-anchor="start" font-family="DejaVu Sans" font-size="17" font-weight="700" fill="#112d41">Container startup-to-healthy duration (s) across 6 non-deletion cycles (0 DELETE requests)</text>
+<line x1="88" y1="440.0" x2="940" y2="440.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="445.0" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">0</text>
+<line x1="88" y1="395.8" x2="940" y2="395.8" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="400.8333333333333" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">5</text>
+<line x1="88" y1="351.7" x2="940" y2="351.7" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="356.6666666666667" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">10</text>
+<line x1="88" y1="307.5" x2="940" y2="307.5" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="312.5" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">15</text>
+<line x1="88" y1="263.3" x2="940" y2="263.3" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="268.33333333333337" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">20</text>
+<line x1="88" y1="219.2" x2="940" y2="219.2" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="224.16666666666666" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">25</text>
+<line x1="88" y1="175.0" x2="940" y2="175.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="78" y="180.0" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">30</text>
+<rect x="133.3" y="211.4" width="78" height="228.6" rx="5" fill="#8a5300"/>
+<text x="172.33333333333331" y="202.42697066666668" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">25.88s</text>
+<text x="172.33333333333331" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal1-c01</text>
+<text x="172.33333333333331" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">cold boot</text>
+<rect x="270.0" y="300.9" width="78" height="139.1" rx="5" fill="#00695c"/>
+<text x="309.0" y="291.92552666666666" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">15.74s</text>
+<text x="309.0" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal1-c02</text>
+<text x="309.0" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">warm restart</text>
+<rect x="406.7" y="300.7" width="78" height="139.3" rx="5" fill="#00695c"/>
+<text x="445.66666666666663" y="291.691779" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">15.77s</text>
+<text x="445.66666666666663" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal1-c03</text>
+<text x="445.66666666666663" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">warm restart</text>
+<rect x="543.3" y="300.8" width="78" height="139.2" rx="5" fill="#00695c"/>
+<text x="582.3333333333334" y="291.79750516666667" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">15.76s</text>
+<text x="582.3333333333334" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal1-c04</text>
+<text x="582.3333333333334" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">warm restart</text>
+<rect x="680.0" y="301.0" width="78" height="139.0" rx="5" fill="#00695c"/>
+<text x="719.0" y="291.9767865" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">15.74s</text>
+<text x="719.0" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal1-c05</text>
+<text x="719.0" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">warm restart</text>
+<rect x="816.7" y="255.9" width="78" height="184.1" rx="5" fill="#235895"/>
+<text x="855.6666666666666" y="246.9213275" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">20.84s</text>
+<text x="855.6666666666666" y="462" text-anchor="middle" font-family="DejaVu Sans" font-size="13" font-weight="700" fill="#112d41">cal2-c01</text>
+<text x="855.6666666666666" y="480" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">fresh clone</text>
+<rect x="42" y="502" width="916" height="52" rx="9" fill="#f4f7f9"/>
+<text x="500" y="523" text-anchor="middle" font-family="DejaVu Sans" font-size="14" font-weight="700" fill="#112d41">Other spans (n=6): signin 0.370-0.379s  |  GET file 0.018-0.059s  |  shutdown 2.11-2.79s</text>
+<text x="500" y="544" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">amber = cal1-c01 (564MB read, 1.031GiB) | green = cal1 c02-c05 (682.2-682.5MiB) | blue = cal2-c01 (707.2MiB); causes not isolated</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="13.5" font-weight="400" fill="#112d41">Source: open-webui-p05f-r1-r2-001 (5/6 HC=15s fallback). F3 W_obs=30s; NOT frozen, NOT deletion latency.</text>
+</svg>

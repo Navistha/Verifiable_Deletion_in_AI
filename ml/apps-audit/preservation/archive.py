@@ -445,6 +445,17 @@ def validate_archive(
                         mtime_s, mtime_ns = parsed_mt
                         mtime_prec = "ns"
                         formats_seen.add("pax")
+                    elif pax_headers:
+                        # GNU tar 1.35 `--format=posix` omits the PAX `mtime` extended header when
+                        # a member's mtime is an exact whole integer second, while still writing
+                        # other POSIX extended headers (e.g. `atime`, `ctime`, `path`).
+                        if isinstance(member.mtime, bool) or not isinstance(member.mtime, (int, float)) or member.mtime < 0:
+                            issues.append(ArchiveIssue("invalid_mtime", "invalid_archive", norm_path, "bad_mtime"))
+                            continue
+                        mtime_s = int(member.mtime)
+                        mtime_ns = mtime_s * 1_000_000_000
+                        mtime_prec = "ns"
+                        formats_seen.add("pax")
                     else:
                         if isinstance(member.mtime, bool) or not isinstance(member.mtime, (int, float)) or member.mtime < 0:
                             issues.append(ArchiveIssue("invalid_mtime", "invalid_archive", norm_path, "bad_mtime"))

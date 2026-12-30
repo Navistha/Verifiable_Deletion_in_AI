@@ -194,6 +194,9 @@ def _check_mounts(
     expect_read_only: bool,
     scope: str,
     findings: list[pm.PrepFinding],
+    *,
+    compose_cli_json_defaults: bool = False,
+    normalized_defaults: list[str] | None = None,
 ) -> dict[str, Any]:
     meta: dict[str, Any] = {"read_only": None, "nocopy": None}
     vols = svc.get("volumes")
@@ -227,7 +230,12 @@ def _check_mounts(
         findings.append(pm.PrepFinding(pm.STATUS_CONFIG_MISMATCH, "non_volume_mount_refused", "bind/tmpfs/npipe mounts are not permitted for /app/backend/data", scope))
     if target != EXPECTED_DATA_TARGET:
         findings.append(pm.PrepFinding(pm.STATUS_CONFIG_MISMATCH, "unexpected_mount_target", f"mount target must be {EXPECTED_DATA_TARGET}", scope))
-    if not isinstance(read_only, bool) or read_only != expect_read_only:
+    if "read_only" not in mount and compose_cli_json_defaults and expect_read_only is False:
+        # Docker Compose v5.1.0 `config --format json` omits default `read_only: false` on rw mounts.
+        meta["read_only"] = False
+        if normalized_defaults is not None:
+            normalized_defaults.append("mount.read_only_omitted_default_false")
+    elif not isinstance(read_only, bool) or read_only != expect_read_only:
         findings.append(
             pm.PrepFinding(
                 pm.STATUS_CONFIG_MISMATCH,
@@ -339,6 +347,9 @@ def _check_networks(
     branch: pm.BranchSpec,
     scope: str,
     findings: list[pm.PrepFinding],
+    *,
+    compose_cli_json_defaults: bool = False,
+    normalized_defaults: list[str] | None = None,
 ) -> tuple[set[str], dict[str, Any]]:
     effective_net_names: set[str] = set()
     net_meta: dict[str, Any] = {"driver": None}
@@ -362,6 +373,11 @@ def _check_networks(
         findings.append(pm.PrepFinding(pm.STATUS_CONFIG_MISMATCH, "network_definition_missing", "attached network missing from top-level networks", scope))
         return effective_net_names, net_meta
     extra_nk = sorted(str(k) for k in set(ndef.keys()) - ALLOWED_NETWORK_TOP_KEYS)
+    if compose_cli_json_defaults and "ipam" in extra_nk and isinstance(ndef.get("ipam"), Mapping) and len(ndef["ipam"]) == 0:
+        # Docker Compose v5.1.0 `config --format json` synthesizes empty `"ipam": {}` on default bridge networks.
+        extra_nk = [k for k in extra_nk if k != "ipam"]
+        if normalized_defaults is not None:
+            normalized_defaults.append("network.ipam_empty_default")
     if extra_nk:
         findings.append(pm.PrepFinding(pm.STATUS_CONFIG_MISMATCH, "unexpected_network_field", f"unexpected top-level network field(s): {','.join(extra_nk)}", scope))
     if "external" in ndef:
@@ -445,9 +461,11 @@ def _verify_branch_compose_internal(
     baseline_volume_name: Any,
     expect_read_only: bool = False,
     expected_mem_bytes: int = EXPECTED_MEM_LIMIT_BYTES,
+    compose_cli_json_defaults: bool = False,
 ) -> tuple[dict[str, Any], str | None, dict[str, Any]]:
     """Internal branch verifier keeping secret fingerprint and parity snapshot off public return dicts."""
     findings: list[pm.PrepFinding] = []
+    normalized_defaults: list[str] = []
     if not isinstance(branch, pm.BranchSpec):
         findings.append(pm.PrepFinding(pm.STATUS_MANUAL_INTERVENTION, "invalid_branch_spec_type", "branch must be a BranchSpec", "branch"))
         return _compose_public_result("branch", findings, False, set(), None), None, {}
@@ -460,6 +478,9 @@ def _verify_branch_compose_internal(
         return _compose_public_result(scope, findings, False, set(), None), None, {}
     if not isinstance(expect_read_only, bool):
         findings.append(pm.PrepFinding(pm.STATUS_MANUAL_INTERVENTION, "invalid_expect_read_only", "expect_read_only must be a boolean", scope))
+        return _compose_public_result(scope, findings, False, set(), None), None, {}
+    if not isinstance(compose_cli_json_defaults, bool):
+        findings.append(pm.PrepFinding(pm.STATUS_MANUAL_INTERVENTION, "invalid_compose_cli_json_defaults", "compose_cli_json_defaults must be a boolean", scope))
         return _compose_public_result(scope, findings, False, set(), None), None, {}
 
     secret_strong = False
@@ -493,6 +514,10 @@ def _verify_branch_compose_internal(
     # Strict service-key allowlist with specific codes for well-known disallowed fields.
     extra_svc_keys = sorted(str(k) for k in set(svc.keys()) - ALLOWED_SERVICE_KEYS)
     for k in extra_svc_keys:
+        if compose_cli_json_defaults and k in ("command", "entrypoint") and svc.get(k) is None:
+            # Docker Compose v5.1.0 `config --format json` emits explicit `null` when unset.
+            normalized_defaults.append(f"service.{k}_null_unset")
+            continue
         if k in ("pid", "ipc", "userns_mode"):
             val = svc.get(k)
             if val == "host":
@@ -551,9 +576,27 @@ def _verify_branch_compose_internal(
     if not isinstance(volumes_top, Mapping):
         findings.append(pm.PrepFinding(pm.STATUS_CONFIG_MISMATCH, "missing_top_level_volumes", "top-level volumes mapping is required", scope))
         volumes_top = {}
-    mount_meta = _check_mounts(svc, volumes_top, branch, baseline_volume_name, expect_read_only, scope, findings)
+    mount_meta = _check_mounts(
+        svc,
+        volumes_top,
+        branch,
+        baseline_volume_name,
+        expect_read_only,
+        scope,
+        findings,
+        compose_cli_json_defaults=compose_cli_json_defaults,
+        normalized_defaults=normalized_defaults,
+    )
     port_meta = _check_ports(svc, branch.port, scope, findings)
-    effective_nets, net_meta = _check_networks(config, svc, branch, scope, findings)
+    effective_nets, net_meta = _check_networks(
+        config,
+        svc,
+        branch,
+        scope,
+        findings,
+        compose_cli_json_defaults=compose_cli_json_defaults,
+        normalized_defaults=normalized_defaults,
+    )
 
     # Environment allowlist + exact values + secret-safe handling.
     env_snapshot: dict[str, str] = {}
@@ -589,7 +632,19 @@ def _verify_branch_compose_internal(
         "optional": parity_extra,
         "container_name": container_name,
     }
-    return _compose_public_result(scope, findings, secret_strong, effective_nets, parsed_mem), secret_fp, parity_snapshot
+    return (
+        _compose_public_result(
+            scope,
+            findings,
+            secret_strong,
+            effective_nets,
+            parsed_mem,
+            compose_cli_json_defaults=compose_cli_json_defaults,
+            normalized_defaults=normalized_defaults,
+        ),
+        secret_fp,
+        parity_snapshot,
+    )
 
 
 def _compose_public_result(
@@ -598,9 +653,12 @@ def _compose_public_result(
     secret_strong: bool,
     effective_nets: set[str],
     mem_bytes: int | None,
+    *,
+    compose_cli_json_defaults: bool = False,
+    normalized_defaults: list[str] | None = None,
 ) -> dict[str, Any]:
     st = pm.worst_status([f.status for f in findings])
-    return {
+    out: dict[str, Any] = {
         "scope": scope,
         "status": st,
         "config_ok": st == pm.STATUS_READY,
@@ -610,6 +668,10 @@ def _compose_public_result(
         "findings": [f.to_dict() for f in findings],
         "reasons": sorted({f.code for f in findings}),
     }
+    if compose_cli_json_defaults:
+        out["compose_verification_profile"] = "compose_v5_cli_json"
+        out["compose_cli_defaults_normalized"] = sorted(set(normalized_defaults or ()))
+    return out
 
 
 def verify_branch_compose_config(
@@ -619,6 +681,7 @@ def verify_branch_compose_config(
     baseline_volume_name: Any,
     expect_read_only: bool = False,
     expected_mem_bytes: int = EXPECTED_MEM_LIMIT_BYTES,
+    compose_cli_json_defaults: bool = False,
 ) -> dict[str, Any]:
     """Verify one sanitized Compose config dict without invoking Docker/Compose or returning secrets/digests."""
     public_res, _secret_fp, _parity = _verify_branch_compose_internal(
@@ -627,6 +690,7 @@ def verify_branch_compose_config(
         baseline_volume_name=baseline_volume_name,
         expect_read_only=expect_read_only,
         expected_mem_bytes=expected_mem_bytes,
+        compose_cli_json_defaults=compose_cli_json_defaults,
     )
     return public_res
 
@@ -639,6 +703,7 @@ def verify_pair_compose_configs(
     expected_baseline_secret_sha256: str | None = None,
     require_baseline_secret_match: bool = False,
     expected_mem_bytes: int = EXPECTED_MEM_LIMIT_BYTES,
+    compose_cli_json_defaults: bool = False,
 ) -> dict[str, Any]:
     """Verify control and treatment Compose configs independently and across the pair.
 
@@ -673,6 +738,7 @@ def verify_pair_compose_configs(
         baseline_volume_name=plan.baseline.volume_name,
         expect_read_only=False,
         expected_mem_bytes=expected_mem_bytes,
+        compose_cli_json_defaults=compose_cli_json_defaults,
     )
     d_res, d_fp, d_par = _verify_branch_compose_internal(
         treatment_config,
@@ -680,6 +746,7 @@ def verify_pair_compose_configs(
         baseline_volume_name=plan.baseline.volume_name,
         expect_read_only=False,
         expected_mem_bytes=expected_mem_bytes,
+        compose_cli_json_defaults=compose_cli_json_defaults,
     )
 
     pair_findings: list[pm.PrepFinding] = []

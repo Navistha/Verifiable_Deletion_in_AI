@@ -1360,6 +1360,35 @@ class PreservationTests(unittest.TestCase):
         self.assertFalse(d6["full_volume_equivalence_eligible"])
         self.assertIn("archive_content:expected_archive_precision_loss", d6["operation_ineligible_reasons"])
 
+    def test_gnu_tar_posix_omitted_integer_second_mtime_header_stays_pax_ns(self) -> None:
+        # GNU tar 1.35 `--format=posix` omits `pax_headers["mtime"]` when mtime is an exact
+        # whole integer second while emitting `atime`/`ctime`/`path` PAX extended headers.
+        src = self.base / "gnu_pax_src"
+        src.mkdir()
+        f = src / "exact_sec.bin"
+        f.write_bytes(b"hello")
+        os.chmod(f, 0o644)
+        os.utime(f, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+        m_src = mf.build_manifest(src)
+
+        arc_path = self.base / "gnu_pax.tar"
+        with tarfile.open(arc_path, "w|", format=tarfile.PAX_FORMAT) as tf:
+            ti = tarfile.TarInfo("exact_sec.bin")
+            ti.size = 5
+            ti.mode = 0o644
+            ti.uid = m_src["entries"][0]["uid"]
+            ti.gid = m_src["entries"][0]["gid"]
+            ti.mtime = 1_700_000_000
+            ti.pax_headers = {"atime": "1700000000.123456789", "ctime": "1700000000.987654321"}
+            tf.addfile(ti, io.BytesIO(b"hello"))
+
+        val = ar.validate_archive(arc_path, return_raw_manifest=True)
+        self.assertTrue(val["valid"])
+        self.assertEqual(val["archive_format"], "pax")
+        self.assertEqual(val["entries_sha256"], m_src["entries_sha256"])
+        self.assertEqual(val["archive_manifest"]["mtime_precision"], "ns")
+        self.assertEqual(val["archive_manifest"]["entries"][0]["mtime_precision"], "ns")
+
 
 def _add_fifo(tf: tarfile.TarFile, name: str) -> None:
     fi = tarfile.TarInfo(name=name)

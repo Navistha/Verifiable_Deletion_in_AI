@@ -1,0 +1,248 @@
+# ML 1 · Nehal. P05 R1 + R2: live runtime preparation, golden T0 preservation,
+# clone independence verification, and historical non-deletion timing calibration (ZERO DELETE requests).
+# Research log: ML1-034 (R1), ML1-035 (R2), ML1-036 (v2 review corrections & eligibility audit).
+# Secrets, .env files, synthetic credentials, tokens, emails, raw markers, seeds, raw logs,
+# and t0-full-volume.tar stay strictly in ignored local storage (mode 0600/0700).
+# Provisional candidate only; B11 and B07 remain open. R3 timing parameters are NOT frozen.
+owner: ml1
+run_id: open-webui-p05f-r1-r2-001
+git_commit: 53714a35149ad03a7a4b2128abf650961bc62bf3  # HEAD plus uncommitted R1/R2 runtime changes (v2 hardened adapters not yet executed against Docker)
+command: >-
+  python3.11 ml/apps-audit/scanners/openwebui_scan.py
+  --snapshot shared/ml1/open-webui/open-webui-p05f-r1-001/t0-noncache-copy
+  --registry shared/ml1/canaries/open-webui-p05a-001.json
+  --mappings shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json
+  --run-id open-webui-p05f-r1-t0
+  --out shared/ml1/open-webui/open-webui-p05f-r1-001/t0-scan
+  --profile open-webui-pilot --snapshot-kind quiesced_copy --exclude-area cache
+  --chunk-size 65536 --max-file-bytes 0 --json;
+  python3.11 experiments/ml1/open-webui-p05c-001/qualify_baseline.py
+  --scan-dir shared/ml1/open-webui/open-webui-p05f-r1-001/t0-scan
+  --registry shared/ml1/canaries/open-webui-p05a-001.json
+  --mappings shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json
+  --expected-source-run-id open-webui-p05a-001
+  --expected-mappings-sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  --require-ownership-verification --expected-excluded cache --json;
+  plus R1/R2 runtime adapters ml/apps-audit/preparation/runtime_prepare.py and
+  ml/apps-audit/pilot/runtime_calibrate.py (cal1 x5 + cal2 x1; zero DELETE requests; v2 hardening applied post-run)
+configuration:
+  date_utc: "2026-12-30"
+  status: "R1 T0 preservation & clone verification recorded; R2 historical non-deletion calibration preserved (n=6, 0 DELETE; insufficient_for_strict_freeze under v2 rules pending remeasurement; B11/B07 open)"
+  strategy: "Option A Lean (sequential, read-only baseline export, external: true volume-nocopy clones)"
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  baseline: {project: ml1-open-webui, volume: ml1-open-webui_data, port: 8310, state: "Exited (0), strictly read-only"}
+  disposable_clone_cal1: {project: ml1-open-webui-p05f-cal1, volume: ml1-open-webui-p05f-cal1_data, port: 8311, cycles_run: 5, final_state: "Exited (0)"}
+  disposable_clone_cal2: {project: ml1-open-webui-p05f-cal2, volume: ml1-open-webui-p05f-cal2_data, port: 8312, cycles_run: 1, final_state: "Exited (0)"}
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  delete_requests_sent: 0
+  treatment_branch_executed: false
+  counted_in_36_benchmark_runs: false
+  executed_script_sha256:
+    preparation_runtime_prepare_py_v1_executed: fa86a4c3b9188fcba5e78def5ba241adee89ff1579318c031d57560735744a04
+    pilot_runtime_calibrate_py_pre_webhook_fix_executed: dcc292c2ec0893f76d1371a24441760fdb0ad2e498141f2792dcc7c4379c2049  # 27022 B, recovered verbatim from transcript_full.jsonl line 2870
+    pilot_runtime_calibrate_py_post_run_webhook_fix_v1: bebe2abbde09afee554fce264d7bba029854d715c54f0a50b74f78c1aced4afb  # 2-line channel_webhook addition only; never executed
+  script_sha256:
+    preservation_archive_py: 4b24a80031f774c01e86c0f2a98e113ae7e5472f2cded01084d5474b6afa8922
+    preservation_test_preservation_py: 2a0cf534ff2735ffd6aa0c0f24129e92db38a101899a92f73dde3354fa2e364b
+    preparation_compose_verify_py: ae3625ebc1b99fc303b1e11aa7a8433757e62008eea4c5d23224c565c3fbaca1
+    preparation_prep_qualify_py: 2e9f1733ea9228b51f8e57ce63d6bc2fdf0bd2d07977d29316d4de02910f01d1
+    preparation_runtime_prepare_py: 6046327e2038058db2596fc7b08708d5465658ee5a7b2233144a5204a703e1b6  # hardened v2 (not yet executed against Docker)
+    preparation_test_runtime_prepare_py: b7f7b46c7d67990fb97a72e39edb9d800e7f5550e5adb58dd8eee6d3c375a1b9
+    pilot_runtime_calibrate_py: 8b91544126d267402f5bdea8752ffb6095da3a31d3ab2e857689a1f763aed50d  # hardened v2 (not yet executed against Docker)
+    pilot_test_runtime_calibrate_py: 42dffd4bbef534e5f933ddb5ba45ca8c6c6dc222f48e288a39504e2127ef6578
+seed: null  # reuses existing private open-webui-p05a-001 registry (never printed or committed)
+versions:
+  os: macOS arm64 (Apple M4, 16.0 GiB RAM)
+  python_host_primary: 3.11.15
+  python_host_matrix: 3.13.7
+  docker_desktop: "4.66.1 (222799)"
+  docker_server: "29.3.1 (linux/arm64, containerd v2.2.1, overlayfs, 10 CPUs, 7.65 GiB VM RAM)"
+  docker_compose: "5.1.0"
+  container_gnu_tar: "1.35"
+  open_webui: "0.13.5"
+  chromadb: "1.5.9"
+inputs:
+  - shared/ml1/canaries/open-webui-p05a-001.json  # file sha256 29418fd23204ac916abc062818f0be480463f8f9f1f7544d5d45dce31188dd0c; records_sha256 17572d130134759e531945249088f0b3e03e052cea5433428df3df16043d2575
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json  # sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  - ml1-open-webui_data  # stopped populated P05A volume (read-only volume-nocopy export only)
+results:
+  - experiments/ml1/open-webui-p05f-r1-r2-001/calibration-samples.csv
+  - paper/figures/ml1/p05f-r2-calibration.svg
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/  # ignored; MANIFEST.sha256 05a07c8790269ab8644f802db3d3140dd20798c3fdfeac77d96ac0a44e2345d4 (18 entries; branch-*.env excluded)
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/t0-scan/  # ignored; MANIFEST.sha256 517fe4aa54956ad35aaff6b414cfef10d89d017e452583d4a2382923cc779bc4
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/t0-qualification.json  # ignored; sha256 dc6ad335da25e1fee759745916c365f9e066870ffd0981eba6fba7e51a3947cd
+  - shared/ml1/open-webui/open-webui-p05f-cal-001/  # ignored; MANIFEST.sha256 1f55bdb78da083954190c26c1adc5cfc573166bec58f3b4c59b47877e0eda587 (6 entries)
+measurements:
+  r1_preparation_and_preservation:
+    container_tar_probe:
+      version: "GNU tar 1.35"
+      pax_format_id: 2
+      numeric_owner_verified: true
+      nanosecond_mtime_roundtrip_exact: true  # 1700000000987654321 -> 1700000000987654321
+      mode_and_uid_gid_exact: true  # 0640 1234:5678
+    m0_baseline_manifest:
+      files: 97
+      dirs: 50
+      symlinks: 30
+      special: 0
+      total_file_bytes: 278633016
+      abs_links: 0
+      escaping_links: 0
+      root_metadata: {mode: "0755", uid: 0, gid: 0, mtime_s: 1798359472, mtime_ns: 1798359472513950013}
+      entries_sha256: 7f1b2c84008d9950f2b52e866ebc3a0cd84baeb237884a611436b96c90ee780a
+      root_metadata_sha256: ab59b365983e8e2f90329f83821af978e5a11fc58adc54f18d06a4c2d089112d
+      root_ino: 108301
+    golden_archive:
+      filename: t0-full-volume.tar
+      format: pax
+      bytes: 278927360
+      sha256: 4c60a54815a5dd1c474f7ae6876e054432b001d72f0a03487f7011654d397cf5
+      initial_validation_finding: "Pre-fix preservation/archive.py reported archive_format=mixed (114 GNU tar 1.35 exact integer-second PAX members omitted redundant mtime extended header while keeping atime/ctime/path PAX headers; nonzero_ns_when_s=0). Fixed in preservation/archive.py with regression test."
+      validation_v2: {status: valid, valid: true, archive_format: pax, entries_match_m0: true, issues: 0}
+    immutability_and_clones:
+      m0_vs_m0_after: {classification: verified_equal, content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_eligible: true}
+      cal1_vs_m0: {classification: informational_metadata_difference, content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_eligible: true, entries_sha256: 7f1b2c84008d9950f2b52e866ebc3a0cd84baeb237884a611436b96c90ee780a, root_metadata_sha256: ab59b365983e8e2f90329f83821af978e5a11fc58adc54f18d06a4c2d089112d, root_ino: 108487}
+      cal2_vs_m0: {classification: informational_metadata_difference, content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_eligible: true, entries_sha256: 7f1b2c84008d9950f2b52e866ebc3a0cd84baeb237884a611436b96c90ee780a, root_metadata_sha256: ab59b365983e8e2f90329f83821af978e5a11fc58adc54f18d06a4c2d089112d, root_ino: 110632}
+      cal2_after_5_live_cal1_cycles: {classification: verified_equal, content_equal: true, root_equivalence: verified_equal}
+      m0_post_r2: {classification: verified_equal, content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched}
+    compose_v5_cli_verification:
+      initial_finding: "Real docker compose 5.1.0 config --format json emits command=null, entrypoint=null, network.ipam={}, and omits mount.read_only when false. Added opt-in compose_cli_json_defaults=False parameter to compose_verify.py (default strict contract preserved)."
+      f2_evaluate_preparation: {status: ready_for_next_preparation_stage, exit_code: 0, matched_pair_eligible: true, reasons: []}
+    t0_scan_and_qualification:
+      noncache_extract: {files: 14, dirs: 4, bytes: 1587245, skipped_cache_entries: 159}
+      t0_vs_historical_p05a_copy: {sha256_exact_matches: 14, total_noncache_files: 14, diffs: 0, note: "Does not retroactively create a historical embedded MANIFEST.sha256 inside open-webui-p05a-001-copy/."}
+      snapshot_id: "sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2"  # identical to Step C P05A copy
+      snapshot_identity_basis: content_sha256
+      inspection_classification: restricted_diagnostic_complete
+      negative_control_clean: true
+      qualification_level: ownership_verified_populated_baseline
+      qualified: true
+    cache_full_audit_in_tar:
+      status: clean_and_hash_verified
+      files: 83
+      bytes: 277045771
+      symlinks: 30
+      sha256_mismatches: 0
+      symlink_target_mismatches: 0
+      escaping_symlinks: 0
+      raw_hits_by_kind: {target: 0, retained: 0, negative_control: 0}
+      negative_control_clean: true
+  r2_non_deletion_calibration:
+    attempted_samples: 6
+    completed_samples: 6
+    interrupted_samples: 0
+    rejected_samples: 0
+    sample_design: "cal1-c01..c05 share disposable clone cal1 (cycle 1 first boot, cycles 2-5 subsequent restarts on the same clone); cal2-c01 is a separate fresh clone created from T0."
+    prior_driver_crash_note: "First run_r2.py script printed a KeyError ('confirmed_difference' vs 'confirmed_differences') after cal1-c01..c05 and cal2 independence check completed; all 5 measured cal1 span records were preserved verbatim from task-2926.log and cal2-c01 was completed in run_r2_finish.py."
+    historical_evidence_eligibility:
+      overall_status: insufficient_for_strict_freeze_pending_v2_remeasurement
+      cal1_c01_to_c05:
+        contemporaneous: "completed=True, interrupted=False, spans_s, docker_stats, hook_counts (function=0, webhook_rows=None) preserved via task-2926.log"
+        unavailable: "container_id_short, started_utc, finished_utc, free_disk_gib_before/after, state_after_stop, exit_code_after_stop, oom_killed, per-cycle healthcheck_intervals_s"
+        supplemental_not_per_cycle: "post-cal1x5 container inspect (0057ff4c5900, rolling last-5 healthcheck log [5.0611, 10.0229, 5.0558, 5.0459]) and final docker ps line (Exited (0))"
+        healthcheck_input_used_s: 15.0
+        healthcheck_input_source: configured_default_fallback
+        v1_mount_check_gap: "v1 checked mount_names == [branch.volume_name] only (missing Type, Destination, RW, extra-mount, and deploycheck.verify_identity checks)"
+        eligibility: partially_evidenced_historical_insufficient_for_strict_freeze
+      cal2_c01:
+        contemporaneous: "container_id_short=35c8819b5987, started_utc=2026-12-30T09:46:01Z, finished_utc=2026-12-30T09:46:26Z, free_disk_gib=14.6038->14.5487, state_after_stop=exited, exit_code_after_stop=0, oom_killed=False, healthcheck_intervals_s=[5.059, 5.051, 5.0411]"
+        healthcheck_input_used_s: 5.059
+        healthcheck_input_source: observed_health_log_max
+        v1_mount_check_gap: "v1 checked mount_names == [branch.volume_name] only (missing Type, Destination, RW, extra-mount, and deploycheck.verify_identity checks)"
+        eligibility: partially_evidenced_historical_insufficient_for_strict_freeze
+      required_before_freeze: "Re-run non-deletion calibration under hardened v2 runtime adapters (full live identity/mount check + strict post-stop JSON inspect + per-cycle healthcheck provenance) and confirm owner freeze."
+    observed_stats_s_all_n6: {startup_p95_s: 24.617, signin_p95_s: 0.379, get_file_p95_s: 0.059, shutdown_p95_s: 2.77, max_healthcheck_interval_s: 15.0, healthcheck_inputs_summary: "5x 15.0s configured_default_fallback + 1x 5.059s observed_health_log_max"}
+    observed_startup_intervals:
+      cal1_first_boot_c01_s: 25.876192
+      cal1_subsequent_c02_to_c05_range_s: [15.738477, 15.770742]
+      cal2_fresh_clone_c01_s: 20.839095
+      interpretation_note: "Observed startup and first-request timing differences across six cycles on two clones are consistent with possible container-initialization and/or cache-related effects, but this small design cannot isolate underlying causes."
+    observed_healthcheck_start_intervals_s:
+      cal1_final_restart_supplemental: [5.0611, 10.0229, 5.0558, 5.0459]
+      cal2_boot_contemporaneous: [5.059, 5.051, 5.0411]
+      note: "Observed ~5s intervals during Compose start_period (120s) reflect polling intervals reported by Docker 29.3.1 when start_interval is unset, while configured steady-state interval is 15s."
+    observed_hook_tables:
+      during_run_adapter_check: {function: 0, webhook: null, note: "webhook/webhooks table absent in v0.13.5 so adapter reported hook_counts_unknown fail-closed"}
+      supplemental_v0135_schema_check: {function: 0, function_history: 0, channel_webhook: 0, automation: 0, automation_run: 0}
+    candidate_parameters_f3_min5:
+      status: provisional_candidates_computed
+      validate_calibration_report_ok: true
+      evidence_origin: measured
+      freeze_permitted_by_f3_formula: true
+      owner_freeze_completed: false
+      W_obs_s: 30.0
+      t_settle_min_s: 5.0
+      delta_max_s: 2.0
+      http_timeout_s: 15.0
+      measures_delete_latency: false
+      proves_async_completion: false
+    owner_provisional_preference_not_frozen:
+      W_obs_s: 40.0
+      t_settle_min_s: 15.0
+      delta_max_s: 2.0
+      http_timeout_s: 15.0
+      status: provisional_preference_only_not_frozen
+      compared_alternatives:
+        f3_default_5s_floor: {W_obs_s: 30.0, t_settle_min_s: 5.0}
+        healthcheck_aligned_15s_floor: {W_obs_s: 40.0, t_settle_min_s: 15.0}
+        conservative_30s_floor: {W_obs_s: 55.0, t_settle_min_s: 30.0}
+      note: "Recorded as Nehal's provisional preference for future R3 once v2 historical eligibility / remeasurement is resolved; NOT frozen yet."
+    sensitivity_analysis:
+      cal1_shared_clone_n5_min5: {W_obs_s: 30.0, t_settle_min_s: 5.0, delta_max_s: 2.0, http_timeout_s: 15.0, startup_p95_s: 23.855, get_file_p95_s: 0.052}
+      cal1_excluding_c01_n4_min2_supplementary_only:
+        min_samples_override: 2
+        eligible_to_replace_min5: false
+        note: "Computed with explicit min_samples=2 override; fails strict min_samples=5 (insufficient_samples). Supplementary descriptive check only."
+        W_obs_s: 30.0
+        t_settle_min_s: 5.0
+        delta_max_s: 2.0
+        http_timeout_s: 15.0
+        startup_p95_s: 15.769
+        get_file_p95_s: 0.022
+      floor_15s_healthcheck: {W_obs_s: 40.0, t_settle_min_s: 15.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+      floor_30s_conservative: {W_obs_s: 55.0, t_settle_min_s: 30.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+    non_deletion_restart_drift_cal1_after_5_cycles:
+      classification: confirmed_difference
+      entries_changed: 5
+      confirmed_field_diffs: 10
+      informational_metadata_diffs: 531
+      root_informational_diffs: 4
+      root_mandatory_diffs: 0
+      webui_db_wal_bytes: {before: 127752, after: 4152}
+      webui_db_main_sha256_changed: true  # size unchanged 876544 B; mtime_s changed
+      webui_db_shm_sha256_changed: true  # size unchanged 32768 B; mtime_s changed
+      chroma_sqlite3_sha256_changed: true  # size unchanged 212992 B; mtime_s changed
+      vector_db_dir_mtime_changed: true
+      uploads_and_cache_unchanged: true
+      mechanism_note: "Observed non-deletion byte and mtime changes only; no specific internal SQLite or Chroma checkpoint trigger was directly verified."
+    container_logs_and_diff:
+      cal1: {log_lines: 198, docker_diff_lines: 4050, tmp_open_webui_dirs: 5, ollama_probe: true, cors_warn: true, target_email_category_present: true, secret_seed_marker_pw_hits: 0}
+      cal2: {log_lines: 46, docker_diff_lines: 4046, tmp_open_webui_dirs: 1, ollama_probe: true, cors_warn: true, target_email_category_present: true, secret_seed_marker_pw_hits: 0}
+      privacy_note: "Container logs contain authenticating synthetic user email category (exact values never printed, saved publicly, or archived). Treat container logs as PII-bearing."
+  storage_and_unrelated_resources:
+    host_free_gib: {before_r1: 15.22, after_r1: 14.6683, after_r2: 14.5486, capacity_pct_after: 93}
+    docker_raw_allocated_gib: {before_r1: 9.8514, after_r1: 10.3713, after_r2: 10.4807, delta_total_gib: 0.6293}
+    prelude_resources_unchanged: true
+limitations: >-
+  Non-deletion calibration and baseline preservation only (ZERO DELETE requests; ZERO treatment branch execution).
+  Derived candidate timing parameters (W_obs_s=30.0, t_settle_min_s=5.0, delta_max_s=2.0, http_timeout_s=15.0)
+  reproduce directly from calibration-samples.csv using small-sample linear p95 pilot-sizing heuristics with
+  5/6 healthcheck inputs coming from the 15.0s configured fallback; they do NOT measure DELETE /api/v1/files/{id}
+  latency and do NOT prove asynchronous background completion. Under hardened v2 verification criteria, all six
+  historical R2 samples are classified partially_evidenced_historical_insufficient_for_strict_freeze (cal1-c01..c05
+  lost contemporaneous per-cycle ID/timestamp/disk/post-stop/healthcheck metadata after a print KeyError, and v1
+  live mount checks lacked Type/Destination/RW/full verify_identity on both cal1 and cal2). Empty hook/automation
+  tables (function, function_history, channel_webhook, automation, automation_run all 0) do not prove absence
+  of unawaited background work (e.g. auth.py:485 update_last_active_by_id or events.py tasks). cal1-c01..c05
+  share one clone (temporal/cache dependence); timing differences across six cycles on two clones are consistent
+  with possible container-init and/or cache-related effects but cannot isolate underlying causes. The 4-sample
+  cal1 warm-restart subset used min_samples=2 as a supplementary check only and cannot replace min_samples=5.
+  Non-deletion restart drift alone changed webui.db-wal (127,752 -> 4,152 B), webui.db, webui.db-shm,
+  chroma.sqlite3, and vector_db/ mtime (5 entries, 10 confirmed field diffs; specific checkpoint trigger not
+  directly verified), demonstrating why matched restart control (Branch C) is mandatory before attributing any
+  change to deletion. Hardened v2 runtime adapters have passed offline unit/regression tests only and have not
+  yet been executed against Docker. Nehal's provisional preference (W_obs_s=40.0, t_settle_min_s=15.0,
+  delta_max_s=2.0, http_timeout_s=15.0) is NOT frozen pending v2 remeasurement and review. Container logs record
+  authenticating email strings and must remain strictly private. Provisional candidate only (B11, B07 open).

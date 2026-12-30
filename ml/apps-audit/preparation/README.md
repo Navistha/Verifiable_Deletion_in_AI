@@ -71,6 +71,7 @@ python3.11 -W error -m unittest discover -s ml/apps-audit/preparation -v
 
 ## Known limitations
 
-- No CLI wrapper or Docker driver in F2A; `compose_verify.py` validates pre-parsed Compose dicts only (YAML anchors/interpolation untested until real `docker compose config --format json` output is fed in memory during authorized P05F2B).
+- No CLI wrapper or Docker driver in F2A; `compose_verify.py` validates pre-parsed Compose dicts only (opt-in `compose_cli_json_defaults=True` added in R1 for exact Docker Compose `5.1.0` `config --format json` defaults while keeping strict default F2A v2 behavior unchanged).
+- Live runtime preparation adapter **`runtime_prepare.py`** (+ `test_runtime_prepare.py`, `11` offline tests) connects F1/F2 to read-only `volume-nocopy` manifest capture, atomic GNU tar `1.35` PAX export, disposable clone population (fail-closed `deploycheck.classify_docker_error()` confirmation of `volume_missing` before `docker volume create`, explicit root metadata/SHA/project checks, timeout/`OSError` guards, post-op disk floor checks, and documented non-atomic Docker CLI `inspect -> create` TOCTOU limitation), non-`cache/` scan extraction, and streaming `cache/` SHA-256/symlink/canary auditing while hard-refusing mutations to `ml1-open-webui_data`. Hardened v2 has passed offline synthetic tests only and has not yet been executed against Docker.
 - Open WebUI `v0.13.5` defaults only (no Dify/RAGFlow specs).
 - Offline tests on macOS arm64 synthetic fixtures do NOT establish Linux Docker behavior, container `tar` flags/version, `/data` root ownership, physical volume independence, `W_obs`/`t_settle_min`/`delta_max` calibration, or application equivalence.
