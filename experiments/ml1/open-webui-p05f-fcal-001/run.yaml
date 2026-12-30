@@ -1,0 +1,147 @@
+# ML 1 · Nehal. P05 Fresh Five-Clone Non-Deletion Calibration (executed on commit af5cf85).
+# Research log: ML1-037. Reuses preserved golden T0 archive from open-webui-p05f-r1-r2-001.
+# Zero DELETE requests, zero treatment execution, zero historical sample pooling.
+# Secrets, .env files, synthetic credentials, tokens, emails, raw markers, seeds, raw logs,
+# and t0-full-volume.tar stay strictly in ignored local storage (mode 0600/0700).
+# R3 timing parameters are PROPOSED ONLY (NOT frozen). B11 and B07 remain open.
+owner: ml1
+run_id: open-webui-p05f-fcal-001
+git_commit: af5cf853bc162676026c508f8a9bd12c58710c42
+command: >-
+  Sequential execution of published hardened v2 adapters runtime_prepare.py and
+  runtime_calibrate.py across five fresh disposable clones (fcal1..fcal5, ports 8313..8317)
+  restored from verified t0-full-volume.tar (SHA-256 4c60a54815a5dd1c474f7ae6876e054432b001d72f0a03487f7011654d397cf5),
+  one non-deletion cycle per clone, zero DELETE requests, immediate per-cycle fsync persistence.
+configuration:
+  date_utc: "2026-12-30"
+  status: "completed_5_of_5_strictly_eligible_zero_delete_freeze_proposed_not_finalized"
+  strategy: "Option A Lean — five separate fresh disposable clones, sequential, one cycle per clone (no cal1/cal2 reuse)"
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  baseline: {project: ml1-open-webui, volume: ml1-open-webui_data, port: 8310, state: "Exited (0), strictly read-only"}
+  fresh_clones:
+    - {clone_id: fcal1, project: ml1-open-webui-p05f-fcal1, volume: ml1-open-webui-p05f-fcal1_data, port: 8313, execution_order: 1, root_ino: 117086, final_state: "Exited (0)"}
+    - {clone_id: fcal2, project: ml1-open-webui-p05f-fcal2, volume: ml1-open-webui-p05f-fcal2_data, port: 8314, execution_order: 2, root_ino: 121173, final_state: "Exited (0)"}
+    - {clone_id: fcal3, project: ml1-open-webui-p05f-fcal3, volume: ml1-open-webui-p05f-fcal3_data, port: 8315, execution_order: 3, root_ino: 127749, final_state: "Exited (0)"}
+    - {clone_id: fcal4, project: ml1-open-webui-p05f-fcal4, volume: ml1-open-webui-p05f-fcal4_data, port: 8316, execution_order: 4, root_ino: 129687, final_state: "Exited (0)"}
+    - {clone_id: fcal5, project: ml1-open-webui-p05f-fcal5, volume: ml1-open-webui-p05f-fcal5_data, port: 8317, execution_order: 5, root_ino: 136257, final_state: "Exited (0)"}
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  delete_requests_sent: 0
+  treatment_branch_executed: false
+  historical_samples_pooled: false
+  counted_in_36_benchmark_runs: false
+  executed_script_sha256:
+    deployments_deploycheck_py: 5a4bef1557f498208fd1b8357817490f1b63bfac8a45c61b65e89cd9c7abd49b
+    deployments_openwebui_check_py: 73aa13b416df029c0739a15a23936f3023292d3d1a5fc5bcefded68ed7f5177b
+    pilot_calibration_py: 12c3873f80f61cb3b2a49d3d8a4f93099a973303ea59967b0246de51da1220ab
+    pilot_runtime_calibrate_py: 8b91544126d267402f5bdea8752ffb6095da3a31d3ab2e857689a1f763aed50d
+    preparation_compose_verify_py: ae3625ebc1b99fc303b1e11aa7a8433757e62008eea4c5d23224c565c3fbaca1
+    preparation_runtime_prepare_py: 6046327e2038058db2596fc7b08708d5465658ee5a7b2233144a5204a703e1b6
+    preservation_compare_py: e2789b7ad16347d9ba65d74286b2cf8343d20d3592c55be02ad7189f4ec3b0c1
+seed: null  # reuses existing private open-webui-p05a-001 registry (never printed or committed)
+versions:
+  os: macOS arm64 (Apple M4, 16.0 GiB RAM)
+  python_host_primary: 3.11.15
+  python_host_matrix: 3.13.7
+  docker_desktop: "4.66.1 (222799)"
+  docker_server: "29.3.1 (linux/arm64, containerd v2.2.1, overlayfs)"
+  docker_compose: "5.1.0"
+  open_webui: "0.13.5"
+  chromadb: "1.5.9"
+inputs:
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/t0-full-volume.tar  # sha256 4c60a54815a5dd1c474f7ae6876e054432b001d72f0a03487f7011654d397cf5 (278927360 B)
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/m0-manifest.json  # entries_sha256 7f1b2c84008d9950f2b52e866ebc3a0cd84baeb237884a611436b96c90ee780a; root_metadata_sha256 ab59b365983e8e2f90329f83821af978e5a11fc58adc54f18d06a4c2d089112d
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/t0-qualification.json  # sha256 dc6ad335da25e1fee759745916c365f9e066870ffd0981eba6fba7e51a3947cd
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json  # sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  - ml1-open-webui_data  # stopped baseline volume (read-only verification only)
+results:
+  - experiments/ml1/open-webui-p05f-fcal-001/calibration-samples.csv
+  - paper/figures/ml1/p05f-fresh-calibration.svg
+  - shared/ml1/open-webui/open-webui-p05f-fcal-001/  # ignored; MANIFEST.sha256 144b9828712e0e72cb563265ee34d95e85aa06f857e8fe2194035dfabc211f43 (40 entries; branch-*.env excluded)
+measurements:
+  preflight_and_budget:
+    baseline_pre_fcal: {classification: verified_equal, archive_content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_equivalence_eligible: true}
+    host_free_gib_start: 13.5146
+    docker_raw_gib_start: 10.4807
+    budget_estimate_gib: {five_clones_and_layers_est: 2.00, host_evidence_est: 0.05, macos_swing_reserve: 3.50, hard_abort_floor: 5.00, required_starting_free_gib: 10.55, margin_gib: 2.96}
+    ports_verified_free: [8310, 8311, 8312, 8313, 8314, 8315, 8316, 8317]
+  fresh_calibration_execution:
+    elapsed_wall_s: 163.957
+    attempted_samples: 5
+    completed_samples: 5
+    interrupted_samples: 0
+    rejected_samples: 0
+    strictly_eligible_samples: 5
+    all_clones_distinct_ino: true  # [117086, 121173, 127749, 129687, 136257]; M0=108301, cal1=108487, cal2=110632
+    all_clones_full_volume_equivalence_eligible: true
+    all_runtime_identity_verified: true
+    all_runtime_mounts_verified: true
+    all_post_stop_inspect_ok: true  # all 5 exited, ExitCode=0, OOMKilled=false, cleanup_status=stopped_cleanly
+    healthcheck_input_provenance: "5/5 observed_health_log_max (5.0555-5.0749s during Compose start_period=120s; configured steady-state interval=15.0s; 0 configured fallbacks)"
+    observed_hook_tables: {function: 0, channel_webhook: 0, hook_counts_incomplete: false}  # all 5 clones
+    observed_stats_ranges:
+      startup_s: [20.809731, 21.156095]
+      signin_s: [0.369040, 0.377312]
+      get_file_s: [0.050471, 0.058213]
+      shutdown_s: [2.185837, 2.378154]
+      ram_mib: [706.1, 708.4]
+      cpu_pct: ["0.64%", "0.89%"]
+      net_io: "6.01kB / 7.91kB"  # identical across all 5
+      block_io_read: ["0B", "12.3kB"]
+      block_io_write_mb: [45.2, 49.5]
+    baseline_post_fcal: {classification: verified_equal, archive_content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_equivalence_eligible: true}
+    logs_and_diff:
+      log_lines_range: [46, 47]
+      docker_diff_lines: 4046  # identical across all 5
+      tmp_open_webui_dirs_per_container: 1
+      secret_seed_marker_password_hits: 0  # all 5
+      target_email_category_present: true  # all 5 (values never printed, saved publicly, or archived)
+      other_user_email_category_present: false  # all 5
+      ollama_probe_mentioned: true  # all 5
+      cors_warning_mentioned: true  # all 5
+  historical_vs_fresh_descriptive_comparison:
+    note: "Descriptive comparison only; historically ineligible R2 samples were NOT pooled into primary F3 parameter calculation."
+    historical_cal1_c01_cold_host_cache: {startup_s: 25.876192, get_file_s: 0.059492, ram: "1.031GiB", block_read: "564MB", eligibility: partially_evidenced_historical_insufficient_for_strict_freeze}
+    historical_cal1_c02_to_c05_reused_clone: {startup_s_range: [15.738477, 15.770742], get_file_s_range: [0.018427, 0.022502], ram_mib_range: [682.2, 682.5], block_read: "0B", eligibility: partially_evidenced_historical_insufficient_for_strict_freeze}
+    historical_cal2_c01_fresh_clone: {startup_s: 20.839095, get_file_s: 0.059337, ram_mib: 707.2, block_read: "0B", diff_lines: 4046, eligibility: partially_evidenced_historical_insufficient_for_strict_freeze}
+    fresh_fcal1_to_fcal5: {startup_s_range: [20.809731, 21.156095], get_file_s_range: [0.050471, 0.058213], ram_mib_range: [706.1, 708.4], block_read_range: ["0B", "12.3kB"], diff_lines: 4046, eligibility: strictly_eligible_v2_measured}
+    confounder_note: "All five fresh clones shared the same macOS host, Docker Desktop VM, warm page cache (0-12.3kB block reads vs 564MB in historical cal1-c01), image layers, and sequential order 1..5. Separate volumes prevent cross-clone storage mutation but do NOT guarantee statistical independence."
+  parameter_evaluation_min5_fresh_only:
+    observed_stats_s: {startup_p95_s: 21.121, signin_p95_s: 0.377, get_file_p95_s: 0.058, shutdown_p95_s: 2.366, max_healthcheck_interval_s: 5.075}
+    validate_calibration_report_ok: true
+    unmodified_f3_observed_start_period_hc: {W_obs_s: 20.075, t_settle_min_s: 5.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+    f3_with_15s_settle_floor: {W_obs_s: 30.075, t_settle_min_s: 15.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+    f3_with_30s_settle_floor: {W_obs_s: 45.075, t_settle_min_s: 30.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+    f3_with_configured_15s_steady_state_hc_and_15s_floor: {W_obs_s: 40.0, t_settle_min_s: 15.0, delta_max_s: 2.0, http_timeout_s: 15.0}
+  proposed_freeze_record_not_finalized:
+    owner_freeze_completed: false
+    status: proposed_for_owner_review_not_frozen
+    proposed_W_obs_s: 40.0
+    proposed_t_settle_min_s: 15.0
+    proposed_delta_max_s: 2.0
+    proposed_http_timeout_s: 15.0
+    rationale_vs_unmodified_f3: "Fresh n=5 measured observed_health_log_max of 5.0555-5.0749s during Compose start_period=120s, producing unmodified F3 W_obs_s=20.075s / t_settle_min_s=5.0s. Because compose.yaml configures a 15.0s steady-state healthcheck interval, retaining 40.0/15.0/2.0/15.0s covers one full steady-state healthcheck interval plus 15.0s settling and 10.0s buffer (strictly above both 20.075/5.0 and 30.075/15.0). Owner must review and explicitly freeze before R3 Branch C."
+  storage_and_unrelated_resources:
+    host_free_gib_start: 13.5146
+    host_free_gib_min_during_run: 11.2399
+    host_free_gib_end_script: 13.5336
+    host_free_gib_post_df: 12.5292  # df -k 13137876 KiB (94% used); measured ~2.3 GiB non-Docker macOS swing during 2.7m window
+    docker_raw_gib_start: 10.4807
+    docker_raw_gib_end: 12.0542
+    docker_raw_delta_gib: 1.5735  # ~0.3147 GiB per fresh clone + writable layer
+    prelude_resources_unchanged: true
+    all_ml1_containers_stopped_exit_0: true
+limitations: >-
+  Non-deletion calibration only (ZERO DELETE requests; ZERO treatment execution). Measured startup, signin,
+  get_file, and shutdown spans do NOT measure DELETE /api/v1/files/{id} latency and do NOT prove asynchronous
+  background completion. Empty function and channel_webhook tables (0/0 on all 5 clones) do not prove absence
+  of unawaited background work (e.g. auth.py:485 update_last_active_by_id or events.py tasks). Small-sample
+  linear p95 (n=5) is a pilot-sizing heuristic, not a validated tail bound. Although five separate volumes were
+  used, all five cycles shared the same macOS host, Docker Desktop VM, warm page cache (0-12.3kB reads vs 564MB
+  in historical cal1-c01 cold boot), image layers, and sequential execution order 1..5 — separate volumes prevent
+  cross-clone storage mutation but do NOT guarantee statistical independence. Observed ~5.06s healthcheck
+  polling reflects Compose start_period=120s behavior on Docker 29.3.1, not the configured 15.0s steady-state
+  interval. Host free disk swung ~2.3 GiB independently of Docker during the 164s run. Container logs record the
+  authenticating synthetic target email category and must remain strictly private. Parameters 40.0/15.0/2.0/15.0s
+  are proposed only and NOT frozen. Open WebUI v0.13.5 and ports 8310-8317 remain provisional (B11/B07 open).

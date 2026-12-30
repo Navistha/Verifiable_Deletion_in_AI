@@ -325,10 +325,92 @@ def calibration_plot():
           note_size=13.5)
 
 
+def fresh_calibration_plot() -> None:
+    """Plot the 5 strictly eligible fresh-clone non-deletion cycles beside historical medians."""
+    fcal_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-fcal-001/calibration-samples.csv"
+    hist_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-r1-r2-001/calibration-samples.csv"
+    with fcal_csv.open("r", encoding="utf-8", newline="") as handle:
+        frows = list(csv.DictReader(handle))
+    with hist_csv.open("r", encoding="utf-8", newline="") as handle:
+        hrows = list(csv.DictReader(handle))
+    if len(frows) != 5:
+        raise ValueError("Expected exactly 5 fresh calibration samples")
+
+    hist_cold = float(next(r for r in hrows if r["sample_id"] == "cal1-c01")["startup_s"])
+    hist_cal2 = float(next(r for r in hrows if r["sample_id"] == "cal2-c01")["startup_s"])
+    hist_warm_vals = [float(r["startup_s"]) for r in hrows if r["clone_id"] == "cal1" and r["cycle_index"] != "1"]
+    hist_warm_mid = sum(hist_warm_vals) / len(hist_warm_vals)
+
+    y_top = 175
+    chart_h = 265
+    y_base = y_top + chart_h
+    scale_max = 30.0
+
+    body = [
+        label(42, 130, "Fresh five-clone startup-to-healthy duration (s) vs historical reference lines (0 DELETE)", 16.5, INK, 700, "start"),
+    ]
+    for tick in (0, 5, 10, 15, 20, 25, 30):
+        yy = y_base - (tick / scale_max) * chart_h
+        body.append(f'<line x1="88" y1="{yy:.1f}" x2="940" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(78, yy + 5, str(tick), 13, MUTED, 400, "end"))
+
+    # Descriptive dashed reference lines from historical run (NOT pooled into fcal calculation).
+    for val, col, tag in (
+        (hist_cold, AMBER, f"hist cal1-c01 ({hist_cold:.2f}s)"),
+        (hist_cal2, "#4c6a82", f"hist cal2-c01 ({hist_cal2:.2f}s)"),
+        (hist_warm_mid, GREEN, f"hist cal1 warm avg ({hist_warm_mid:.2f}s)"),
+    ):
+        yy = y_base - (val / scale_max) * chart_h
+        dy = -6 if val > 22 else (13 if val < 18 else -6)
+        body.append(f'<line x1="88" y1="{yy:.1f}" x2="940" y2="{yy:.1f}" stroke="{col}" stroke-width="1.4" stroke-dasharray="6,5"/>')
+        body.append(label(936, yy + dy, tag, 11, col, 700, "end"))
+
+    slot_w = 640 / len(frows)
+    bar_w = 72
+    for i, r in enumerate(frows):
+        val = float(r["startup_s"])
+        bar_h = (val / scale_max) * chart_h
+        cx = 104 + slot_w * i + slot_w / 2
+        x = cx - bar_w / 2
+        y = y_base - bar_h
+        body += [
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{bar_w}" height="{bar_h:.1f}" rx="5" fill="{BLUE}"/>',
+            label(cx, y - 9, f"{val:.2f}s", 13.5, INK, 700),
+            label(cx, y_base + 22, r["sample_id"], 13, INK, 700),
+            label(cx, y_base + 40, f":{r['port']} | ino {r['clone_root_ino']}", 10.5, MUTED, 400),
+        ]
+
+    signin_vals = [float(r["signin_s"]) for r in frows]
+    get_vals = [float(r["get_file_s"]) for r in frows]
+    shut_vals = [float(r["shutdown_s"]) for r in frows]
+    hc_vals = [float(r["healthcheck_interval_s_used"]) for r in frows]
+    ram_vals = [float(r["mem_usage"].split("MiB")[0]) for r in frows]
+    summary_y = 502
+    body += [
+        box(42, summary_y, 916, 52, "#f4f7f9"),
+        label(500, summary_y + 21,
+              f"Fresh n=5: signin {min(signin_vals):.3f}-{max(signin_vals):.3f}s | "
+              f"GET {min(get_vals):.3f}-{max(get_vals):.3f}s | "
+              f"stop {min(shut_vals):.2f}-{max(shut_vals):.2f}s | "
+              f"HC obs {min(hc_vals):.2f}-{max(hc_vals):.2f}s",
+              13.5, INK, 700),
+        label(500, summary_y + 42,
+              f"RAM {min(ram_vals):.1f}-{max(ram_vals):.1f}MiB | 5/5 strictly eligible v2 (shared warm host/VM cache; order 1-5; hist lines NOT pooled)",
+              11.5, MUTED, 400),
+    ]
+    write("p05f-fresh-calibration.svg",
+          "Fresh five-clone non-deletion calibration (Open WebUI 0.13.5)",
+          "MEASURED V2 ADAPTERS   /   OPEN WEBUI 0.13.5   /   ZERO DELETE REQUESTS",
+          body,
+          "Source: open-webui-p05f-fcal-001 (af5cf85). Unmodified F3 W_obs=20.08s; proposed freeze 40/15s (NOT frozen).",
+          note_size=13.5)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
     calibration_plot()
+    fresh_calibration_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],

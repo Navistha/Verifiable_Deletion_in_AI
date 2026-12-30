@@ -558,6 +558,81 @@ class RuntimeCalibrateHardeningRegressionTest(unittest.TestCase):
         ev_warm_min5 = cal.evaluate_calibration(samples[1:5], min_samples=5)
         self.assertEqual(ev_warm_min5["status"], "insufficient_samples")
 
+    def test_fresh_five_clone_calibration_csv_reproduces_candidates(self) -> None:
+        csv_path = REPO_ROOT / "experiments" / "ml1" / "open-webui-p05f-fcal-001" / "calibration-samples.csv"
+        with csv_path.open("r", encoding="utf-8", newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(len({r["clone_root_ino"] for r in rows}), 5)
+        for r in rows:
+            self.assertEqual(r["evidence_eligibility"], "strictly_eligible_v2_measured")
+            self.assertEqual(r["healthcheck_interval_source"], "observed_health_log_max")
+            self.assertEqual(r["runtime_identity_verified"], "true")
+            self.assertEqual(r["runtime_mounts_verified"], "true")
+            self.assertEqual(r["post_stop_inspect_ok"], "true")
+            self.assertEqual(r["state_after_stop"], "exited")
+            self.assertEqual(r["exit_code_after_stop"], "0")
+            self.assertEqual(r["oom_killed"], "false")
+            self.assertEqual(r["hook_functions_rows"], "0")
+            self.assertEqual(r["hook_channel_webhook_rows"], "0")
+            self.assertEqual(r["delete_requests_sent"], "0")
+
+        samples_obs = [
+            cal.CalibrationSample(
+                sample_id=r["sample_id"],
+                branch_role="disposable_clone",
+                startup_s=float(r["startup_s"]),
+                signin_s=float(r["signin_s"]),
+                get_file_s=float(r["get_file_s"]),
+                shutdown_s=float(r["shutdown_s"]),
+                healthcheck_interval_s=float(r["healthcheck_interval_s_used"]),
+                post_action_idle_s=0.0,
+                completed=(r["completed"] == "true"),
+                interrupted=(r["interrupted"] == "true"),
+                evidence_origin="measured",
+                provenance_ref=r["provenance_ref"],
+                functions_table_rows=int(r["hook_functions_rows"]),
+                webhook_table_rows=int(r["hook_channel_webhook_rows"]),
+            )
+            for r in rows
+        ]
+        ev_obs = cal.evaluate_calibration(samples_obs, min_samples=5)
+        self.assertEqual(ev_obs["observed_stats_s"]["startup_p95_s"], 21.121)
+        self.assertEqual(ev_obs["observed_stats_s"]["max_healthcheck_interval_s"], 5.075)
+        self.assertEqual(ev_obs["candidate_parameters"]["W_obs_s"], 20.075)
+        self.assertEqual(ev_obs["candidate_parameters"]["t_settle_min_s"], 5.0)
+        self.assertEqual(ev_obs["candidate_parameters"]["delta_max_s"], 2.0)
+        self.assertEqual(ev_obs["candidate_parameters"]["http_timeout_s"], 15.0)
+        self.assertFalse(ev_obs["hook_counts_incomplete"])
+
+        ev_15 = cal.evaluate_calibration(samples_obs, min_samples=5, min_settle_floor_s=15.0)
+        self.assertEqual(ev_15["candidate_parameters"]["W_obs_s"], 30.075)
+        ev_30 = cal.evaluate_calibration(samples_obs, min_samples=5, min_settle_floor_s=30.0)
+        self.assertEqual(ev_30["candidate_parameters"]["W_obs_s"], 45.075)
+
+        samples_cfg_hc = [
+            cal.CalibrationSample(
+                sample_id=s.sample_id,
+                branch_role=s.branch_role,
+                startup_s=s.startup_s,
+                signin_s=s.signin_s,
+                get_file_s=s.get_file_s,
+                shutdown_s=s.shutdown_s,
+                healthcheck_interval_s=15.0,
+                post_action_idle_s=0.0,
+                completed=True,
+                interrupted=False,
+                evidence_origin="measured",
+                provenance_ref=s.provenance_ref,
+                functions_table_rows=0,
+                webhook_table_rows=0,
+            )
+            for s in samples_obs
+        ]
+        ev_cfg = cal.evaluate_calibration(samples_cfg_hc, min_samples=5, min_settle_floor_s=15.0)
+        self.assertEqual(ev_cfg["candidate_parameters"]["W_obs_s"], 40.0)
+        self.assertEqual(ev_cfg["candidate_parameters"]["t_settle_min_s"], 15.0)
+
 
 if __name__ == "__main__":
     unittest.main()
