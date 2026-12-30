@@ -1,0 +1,187 @@
+# ML 1 · Nehal. P05 R3 Branch C — Live Non-Deletion Matched Control (executed on commit 4f1040c).
+# Research log: ML1-038. Zero DELETE requests; zero Branch D execution; NOT counted in 36 benchmark runs.
+# Secrets, .env files, synthetic credentials, tokens, emails, raw markers, seeds, raw logs,
+# and full-volume tar archives stay strictly in ignored local storage (mode 0600/0700).
+# Provisional candidate Open WebUI v0.13.5 and port 8311 remain pending B11/B07 confirmation.
+owner: ml1
+run_id: open-webui-p05f-r3-c-001
+pair_id: open-webui-p05f-r3-pair-001
+git_commit: 4f1040c4a5153152a96af23d2d4bf6c8ac5990da
+command: >-
+  Derived timing freeze generated via ml/apps-audit/pilot/timing_policy.py (SHA-256
+  b5443b5a65fbee8410fe3f94eaf3e4e3470def058bf295a393c517afaef98f2c), followed by one live
+  non-deletion Branch C execution via ml/apps-audit/pilot/runtime_control.py against a fresh
+  clone (ml1-open-webui-p05f-c_data, port 8311) restored from verified golden T0, then read-only
+  C1 archive validation, openwebui_scan.py scan, full cache/ tar-stream audit, supplemental
+  SQLite/Chroma/uploads/ownership checks, and evaluation.validate_control_gate(T0, C1).
+configuration:
+  date_utc: "2026-12-30"
+  status: "branch_c_completed_storage_control_valid_timing_ineligible_descriptive_only"
+  strategy: "Option A Lean — fresh isolated external volume-nocopy clone, sequential control-first"
+  compose_file: ml/apps-audit/deployments/open-webui/compose.yaml
+  baseline: {project: ml1-open-webui, volume: ml1-open-webui_data, port: 8310, state: "Exited (0), strictly read-only"}
+  control_branch: {project: ml1-open-webui-p05f-c, volume: ml1-open-webui-p05f-c_data, port: 8311, root_ino: 138195, container_id_short: c0c52843e070, final_state: "Exited (0)"}
+  image_ref: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+  image_platform_arm64_manifest: sha256:25d838c7d9a8bfa6a2e58dafa9d7cfd788d9794dd1e19e43c3bbe466c5246498
+  source_revision: 926f826eaef6179c092a936eede6c7363e425975
+  delete_requests_sent: 0
+  treatment_branch_executed: false
+  counted_in_36_benchmark_runs: false
+  timing_freeze_record:
+    file: experiments/ml1/open-webui-p05f-r3-control-001/timing-freeze.json
+    sha256: b5443b5a65fbee8410fe3f94eaf3e4e3470def058bf295a393c517afaef98f2c
+    policy_id: open-webui-r3-timing-freeze-001
+    frozen_utc: "2026-12-30T10:26:23Z"
+    W_obs_s: 40.0
+    t_settle_min_s: 15.0
+    delta_max_s: 2.0
+    http_timeout_s: 15.0
+    observed_startup_healthcheck_max_s: 5.075
+    configured_steady_state_healthcheck_s: 15.0
+    configured_hc_label: configured_not_measured
+    policy_hc_headroom_over_observed_s: 9.925
+    policy_settle_headroom_over_base_s: 10.0
+    policy_w_obs_headroom_over_base_s: 19.925
+    base_f3_reports_kept_unmodified: true
+  executed_script_sha256:
+    ml_apps-audit_deployments_deploycheck_py: 5a4bef1557f498208fd1b8357817490f1b63bfac8a45c61b65e89cd9c7abd49b
+    ml_apps-audit_deployments_openwebui_check_py: 73aa13b416df029c0739a15a23936f3023292d3d1a5fc5bcefded68ed7f5177b
+    ml_apps-audit_pilot_calibration_py: 12c3873f80f61cb3b2a49d3d8a4f93099a973303ea59967b0246de51da1220ab
+    ml_apps-audit_pilot_evaluation_py: 710f7ac8e98dbed0dca750761b455a76d06e10681c08ef96c86c21e2c8da3342
+    ml_apps-audit_pilot_runtime_calibrate_py: 8b91544126d267402f5bdea8752ffb6095da3a31d3ab2e857689a1f763aed50d
+    ml_apps-audit_pilot_runtime_control_py: 09ed3953327761ee739b6f0541833cabecf5e2e40c8894e4b94e77a31e38b3cb
+    ml_apps-audit_pilot_runtime_control_py_post_gate_helper: c1606d32f605d71976ea6bab506bba2a8d51c935278a7a8adc1964af7eec6ab7
+    ml_apps-audit_pilot_timing_policy_py: f8e46e634f7cc11f854897d6cf09e7340e2d7005980e6f73ea9b6354204fb992
+    ml_apps-audit_preparation_compose_verify_py: ae3625ebc1b99fc303b1e11aa7a8433757e62008eea4c5d23224c565c3fbaca1
+    ml_apps-audit_preparation_runtime_prepare_py: 6046327e2038058db2596fc7b08708d5465658ee5a7b2233144a5204a703e1b6
+    ml_apps-audit_preservation_archive_py: 4b24a80031f774c01e86c0f2a98e113ae7e5472f2cded01084d5474b6afa8922
+    ml_apps-audit_preservation_compare_py: e2789b7ad16347d9ba65d74286b2cf8343d20d3592c55be02ad7189f4ec3b0c1
+    ml_apps-audit_scanners_openwebui_scan_py: e284eeac88db4787d95efa301cacb0914ce53dad835d7f7a7ab2fd2e512b3913
+seed: null  # reuses existing private open-webui-p05a-001 registry (never printed or committed)
+versions:
+  os: macOS arm64 (Apple M4, 16.0 GiB RAM)
+  python_host_primary: 3.11.15
+  python_host_matrix: 3.13.7
+  docker_desktop: "4.66.1 (222799)"
+  docker_server: "29.3.1 (linux/arm64, containerd v2.2.1, overlayfs)"
+  docker_compose: "5.1.0"
+  open_webui: "0.13.5"
+  chromadb: "1.5.9"
+inputs:
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/t0-full-volume.tar  # sha256 4c60a54815a5dd1c474f7ae6876e054432b001d72f0a03487f7011654d397cf5 (278927360 B)
+  - shared/ml1/open-webui/open-webui-p05f-r1-001/m0-manifest.json  # entries_sha256 7f1b2c84008d9950f2b52e866ebc3a0cd84baeb237884a611436b96c90ee780a
+  - shared/ml1/open-webui/open-webui-p05f-fcal-001/calibration-samples.csv  # sha256 verified inside timing-freeze.json
+  - shared/ml1/open-webui/open-webui-p05a-001-seed/mappings.json  # sha256 503f788394ed120076ccec664cc4111d7cc2c0f9c1b53818d910275dcf63c154
+  - ml1-open-webui_data  # stopped baseline volume (read-only verification only)
+results:
+  - experiments/ml1/open-webui-p05f-r3-control-001/timing-freeze.json
+  - experiments/ml1/open-webui-p05f-r3-control-001/t0-vs-c1-comparison.csv
+  - paper/figures/ml1/p05f-r3-control-relocation.svg
+  - shared/ml1/open-webui/open-webui-p05f-r3-c-001/  # ignored; MANIFEST.sha256 f1aeef53950cf498b118094c5874872c7ee8b0485bf52f576504539d227e82bf (23 entries; branch-c.env excluded)
+measurements:
+  preflight:
+    baseline_pre_c: {classification: verified_equal, archive_content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_equivalence_eligible: true}
+    c0_vs_m0: {classification: informational_metadata_difference, archive_content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_equivalence_eligible: true, distinct_ino: true, root_ino: 138195}
+    port_8311_verified_free: true
+    host_free_gib_start: 11.7862
+    docker_raw_gib_start: 12.0539
+  branch_c_execution:
+    completed: true
+    interrupted: false
+    rejection_reason: null
+    delete_requests_sent: 0
+    runtime_identity_verified: true
+    runtime_mounts_verified: true
+    post_stop_inspect_ok: true
+    state_after_stop: exited
+    exit_code_after_stop: 0
+    oom_killed: false
+    cleanup_status: stopped_cleanly
+    spans_s: {startup_s: 20.854139, signin_s: 0.371207, get_file_s: 0.049524, shutdown_s: 2.628473}
+    monotonic_timing:
+      t_act0_s: 5419.297853
+      t_deadline_s: 5459.297853
+      t_stop_start_s: 5459.303008
+      actual_W_s: 40.005154
+      post_response_settle_s: 40.005154
+      scheduling_deviation_s: 0.005154
+      window_exceeded_flag_at_1ms_tol: true
+      clock_tolerance_s_used: 0.001
+      matched_pair_timing_eligibility: "ineligible_excluded_from_primary_matched_timing_comparison"
+      independent_timing_reproduction:
+        source: "external technical review (Linux Python 3.12.16, ideal synthetic 40.0 s treatment fixture)"
+        at_clock_tolerance_0_001s:
+          timing_status: timing_unmatched
+          reasons: [control_window_exceeded]
+        at_clock_tolerance_0_1s:
+          timing_status: timing_unmatched
+          reasons: [control_window_exceeded_flag_contradicts_timestamps, control_window_exceeded]
+      clock_tolerance_finding: "Real OS time.sleep woke +5.154 ms past t_deadline_s (0.26% of delta_max_s=2.0s). Because runtime_control.py reused calibration.DEFAULT_CLOCK_TOLERANCE_S=0.001 (1 ms, tuned for fake SimClock), window_exceeded was recorded as True verbatim and is NOT rewritten retrospectively. Merely selecting a larger clock_tolerance_s for Branch D does NOT resolve this historical control's eligibility (reproduced externally as timing_unmatched at both 0.001 s and 0.1 s); this run is retained strictly as descriptive non-deletion storage evidence and excluded from the primary matched timing comparison."
+  c1_preservation_and_scan:
+    c1_archive: {format: pax, bytes: 278804480, validation_status: valid, valid: true, entries_match_m_c1: true, issues: 0}
+    t0_snapshot_id: "sha256:e451c56e4eb80b9c725da7e77ce62013bfc86d5474a93f065931c1afe45a06e2"
+    c1_snapshot_id: "sha256:95138a260efd2354542cd2075d0e0b1102d4fae43d54bd0741b63f1972e45e63"
+    c1_vs_m0: {classification: confirmed_difference, confirmed_differences: 10, informational_metadata_differences: 531, root_informational_differences: 4, root_mandatory_differences: 0}
+    key_physical_relocation_finding:
+      webui_db_main_raw_hits: {t0_target: 0, c1_target: 1, t0_retained: 0, c1_retained: 1}
+      webui_db_wal_raw_hits: {t0_target: 10, c1_target: 0, t0_retained: 4, c1_retained: 0}
+      webui_db_wal_bytes: {t0: 127752, c1: 4152}
+      webui_db_combined_physical_hits: {t0_target: 10, c1_target: 1, t0_retained: 4, c1_retained: 1}
+      webui_db_logical_records: {t0_target: 1, c1_target: 1, t0_retained: 1, c1_retained: 1}
+      chroma_sqlite3_sha256_changed: true  # 212992 B unchanged; physical hits 5/4 unchanged; logical 3/3 unchanged
+      mechanism_note: "Observed non-deletion relocation from WAL to main DB file and byte-level shrinkage only; no specific internal SQLite checkpoint trigger was directly verified."
+    cache_t0_vs_c1: {identical_sha256_and_symlinks: true, files: 83, bytes: 277045771, symlinks: 30, mismatches: 0, escaping_symlinks: 0, marker_hits: 0, status: clean}
+    webui_db_row_counts_t0_and_c1: {file: 2, user: 3, auth: 3, function: 0, function_history: 0, channel_webhook: 0, automation: 0, automation_run: 0, knowledge: 0}
+    chroma_components_t0_and_c1: {target_collection_present: true, target_metadata: 1, target_fts_content: 1, target_queue: 1, retained_collection_present: true, retained_metadata: 1, retained_fts_content: 1, retained_queue: 1, hnsw_data_level0_all_zero: true, hnsw_files_count: 2}
+    ownership_mappings_ok: {target: true, retained: true}
+    negative_control_status: {t0: clean, c1: clean}
+  control_gate:
+    scope: "storage_control_validity_only_not_matched_pair_timing_eligibility"
+    validator: ml/apps-audit/pilot/evaluation.py:validate_control_gate
+    control_valid: true
+    storage_control_valid: true
+    matched_pair_timing_eligible: false
+    evidence_role: descriptive_non_deletion_storage_evidence_excluded_from_primary_matched_timing
+    contaminated: false
+    target_ok: true
+    retained_ok: true
+    row_drop: false
+    errors: []
+    reasons: []
+    initial_scratch_note: "First scratch invocation passed raw registry records[] instead of canaries[]; preserved privately in control-gate-result-initial-registry-format-bug.json. Fixed via runtime_control.expected_registry_from_doc() with zero rerun of Branch C."
+  logs_diff_and_baseline_immutability:
+    log_lines: 46
+    secret_seed_marker_password_hits: 0
+    target_email_category_present: true  # private PII caveat; values never printed or archived
+    other_user_email_category_present: false
+    ollama_probe_mentioned: true
+    cors_warning_mentioned: true
+    docker_diff_lines: 4046
+    tmp_open_webui_dirs: 1
+    baseline_post_c: {classification: verified_equal, archive_content_equal: true, root_equivalence: verified_equal, root_mtime_status: matched, full_volume_equivalence_eligible: true}
+    prelude_resources_unchanged: true
+  storage:
+    free_disk_gib_start: 11.7862
+    free_disk_gib_end: 10.9958  # host free disk; 94% used; hard floor 5.0 GiB
+    docker_raw_gib_start: 12.0539
+    docker_raw_gib_end: 12.3688  # +0.3149 GiB for Branch C clone
+limitations: >-
+  Non-deletion matched control Branch C ONLY (ZERO DELETE requests; ZERO Branch D treatment execution;
+  NOT counted in 36 benchmark runs). Cannot establish deletion effectiveness or populate survival.csv.
+  Demonstrates why matched controls are mandatory: ordinary startup + 40 s quiet window + clean shutdown
+  alone reduced webui_db physical raw-byte target occurrences 10 -> 1 (-90%) and retained 4 -> 1 (-75%)
+  while relocating surviving rows from webui.db-wal (127,752 -> 4,152 B) into webui.db (0 -> 1 each),
+  with zero logical deletion (1/1 webui_db, 3/3 vector_db, uploads SHA-256 unchanged, cache 100% identical).
+  Real OS time.sleep jitter (+5.154 ms past t_deadline_s) triggered window_exceeded=True against the
+  0.001 s SimClock tolerance constant; window_exceeded=True and all original timing measurements are
+  preserved verbatim. Storage control validity (validate_control_gate: control_valid=true) is strictly
+  separate from matched-pair timing eligibility (INELIGIBLE — external technical review reproduced
+  timing_unmatched against an ideal 40.0 s synthetic treatment at both clock_tolerance_s=0.001
+  [control_window_exceeded] and clock_tolerance_s=0.1
+  [control_window_exceeded_flag_contradicts_timestamps, control_window_exceeded]). Merely choosing a
+  larger tolerance for Branch D does NOT make this historical control eligible; it is retained as
+  descriptive non-deletion storage evidence excluded from the primary matched timing comparison.
+  No specific internal SQLite checkpoint mechanism is claimed. Empty function/channel_webhook/automation
+  tables do not prove absence of unawaited background work. Container logs contain the authenticating
+  target email category and must stay strictly private. Open WebUI v0.13.5 and port 8311 remain
+  provisional (B11/B07 open).

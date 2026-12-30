@@ -406,11 +406,84 @@ def fresh_calibration_plot() -> None:
           note_size=13.5)
 
 
+def control_relocation_plot() -> None:
+    """Plot T0 vs C1 (zero DELETE) physical WAL-to-main-DB relocation vs unchanged logical counts."""
+    comp_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-r3-control-001/t0-vs-c1-comparison.csv"
+    with comp_csv.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+
+    def _pair(artifact: str, metric: str, kind: str) -> tuple[int, int]:
+        r = next(x for x in rows if x["artifact"] == artifact and x["metric"] == metric and x["canary_kind"] == kind)
+        return int(r["t0_value"]), int(r["c1_value"])
+
+    groups = [
+        ("webui.db\n(main file)", *_pair("webui.db", "physical_occurrences", "target"), AMBER),
+        ("webui.db-wal\n(WAL file)", *_pair("webui.db-wal", "physical_occurrences", "target"), BLUE),
+        ("webui_db\n(combined raw)", *_pair("webui_db_combined", "physical_occurrences", "target"), "#6d597a"),
+        ("webui_db\n(logical rows)", *_pair("webui.db_logical_file_data", "logical_records", "target"), GREEN),
+        ("vector_db\n(combined raw)", *_pair("vector_db_combined", "physical_occurrences", "target"), "#4c6a82"),
+        ("vector_db\n(logical 3-store)", *_pair("chroma_3_sqlite_storages", "logical_records", "target"), GREEN),
+    ]
+
+    scale_max = 12.0
+    y_top = 185
+    chart_h = 250
+    y_base = y_top + chart_h
+
+    body = [
+        label(42, 130, "Target marker counts: T0 (baseline) vs C1 (ordinary restart + 40s window, 0 DELETE)", 16.5, INK, 700, "start"),
+        label(42, 152, "Solid light bar = T0   |   Solid dark bar = C1   |   All retained controls likewise stayed logical=1/3; neg control=0", 12, MUTED, 400, "start"),
+    ]
+    for tick in (0, 2, 4, 6, 8, 10, 12):
+        yy = y_base - (tick / scale_max) * chart_h
+        body.append(f'<line x1="78" y1="{yy:.1f}" x2="950" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(68, yy + 5, str(tick), 13, MUTED, 400, "end"))
+
+    slot_w = 840 / len(groups)
+    bw = 34
+    for i, (gname, t0_v, c1_v, col) in enumerate(groups):
+        cx = 96 + slot_w * i + slot_w / 2
+        h0 = (t0_v / scale_max) * chart_h
+        h1 = (c1_v / scale_max) * chart_h
+        x0 = cx - bw - 4
+        x1 = cx + 4
+        body += [
+            f'<rect x="{x0:.1f}" y="{y_base - h0:.1f}" width="{bw}" height="{h0:.1f}" rx="4" fill="{col}" fill-opacity="0.38" stroke="{col}" stroke-width="1.5"/>',
+            f'<rect x="{x1:.1f}" y="{y_base - h1:.1f}" width="{bw}" height="{h1:.1f}" rx="4" fill="{col}"/>',
+            label(x0 + bw / 2, y_base - h0 - 8, str(t0_v), 12.5, INK, 700),
+            label(x1 + bw / 2, y_base - h1 - 8, str(c1_v), 12.5, INK, 700),
+        ]
+        line1, line2 = gname.split("\n")
+        body += [
+            label(cx, y_base + 22, line1, 11.8, INK, 700),
+            label(cx, y_base + 38, line2, 10.8, MUTED, 400),
+        ]
+
+    wal_t0, wal_c1 = _pair("webui.db-wal", "file_bytes", "all")
+    summary_y = 502
+    body += [
+        box(42, summary_y, 916, 52, "#f4f7f9"),
+        label(500, summary_y + 21,
+              f"Zero DELETE: webui.db-wal shrank {wal_t0:,} -> {wal_c1:,} B (-96.8%) | raw target dropped 10 -> 1 (-90%) | logical stayed 1 -> 1",
+              13.5, INK, 700),
+        label(500, summary_y + 42,
+              "Storage control_valid=true (cache 83/83 identical) | Timing INELIGIBLE (+5.154 ms > 1 ms tol; descriptive only, NOT deletion).",
+              11.5, MUTED, 400),
+    ]
+    write("p05f-r3-control-relocation.svg",
+          "Non-deletion restart relocation (T0 vs C1, 0 DELETE)",
+          "DESCRIPTIVE CONTROL C1   /   OPEN WEBUI 0.13.5   /   ZERO DELETE REQUESTS",
+          body,
+          "Source: open-webui-p05f-r3-c-001 (4f1040c; 40/15/2/15s). Storage valid; timing unmatched (excluded from primary matched comparison).",
+          note_size=12.8)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
     calibration_plot()
     fresh_calibration_plot()
+    control_relocation_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],

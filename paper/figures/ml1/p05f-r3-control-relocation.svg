@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>Non-deletion restart relocation (T0 vs C1, 0 DELETE)</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">DESCRIPTIVE CONTROL C1   /   OPEN WEBUI 0.13.5   /   ZERO DELETE REQUESTS</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Non-deletion restart relocation (T0 vs C1, 0 DELETE)</text>
+<text x="42" y="130" text-anchor="start" font-family="DejaVu Sans" font-size="16.5" font-weight="700" fill="#112d41">Target marker counts: T0 (baseline) vs C1 (ordinary restart + 40s window, 0 DELETE)</text>
+<text x="42" y="152" text-anchor="start" font-family="DejaVu Sans" font-size="12" font-weight="400" fill="#5a6b78">Solid light bar = T0   |   Solid dark bar = C1   |   All retained controls likewise stayed logical=1/3; neg control=0</text>
+<line x1="78" y1="435.0" x2="950" y2="435.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="440.0" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">0</text>
+<line x1="78" y1="393.3" x2="950" y2="393.3" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="398.3333333333333" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">2</text>
+<line x1="78" y1="351.7" x2="950" y2="351.7" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="356.6666666666667" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">4</text>
+<line x1="78" y1="310.0" x2="950" y2="310.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="315.0" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">6</text>
+<line x1="78" y1="268.3" x2="950" y2="268.3" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="273.33333333333337" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">8</text>
+<line x1="78" y1="226.7" x2="950" y2="226.7" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="231.66666666666666" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">10</text>
+<line x1="78" y1="185.0" x2="950" y2="185.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="68" y="190.0" text-anchor="end" font-family="DejaVu Sans" font-size="13" font-weight="400" fill="#5a6b78">12</text>
+<rect x="128.0" y="435.0" width="34" height="0.0" rx="4" fill="#8a5300" fill-opacity="0.38" stroke="#8a5300" stroke-width="1.5"/>
+<rect x="170.0" y="414.2" width="34" height="20.8" rx="4" fill="#8a5300"/>
+<text x="145.0" y="427.0" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">0</text>
+<text x="187.0" y="406.1666666666667" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">1</text>
+<text x="166.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">webui.db</text>
+<text x="166.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(main file)</text>
+<rect x="268.0" y="226.7" width="34" height="208.3" rx="4" fill="#235895" fill-opacity="0.38" stroke="#235895" stroke-width="1.5"/>
+<rect x="310.0" y="435.0" width="34" height="0.0" rx="4" fill="#235895"/>
+<text x="285.0" y="218.66666666666666" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">10</text>
+<text x="327.0" y="427.0" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">0</text>
+<text x="306.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">webui.db-wal</text>
+<text x="306.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(WAL file)</text>
+<rect x="408.0" y="226.7" width="34" height="208.3" rx="4" fill="#6d597a" fill-opacity="0.38" stroke="#6d597a" stroke-width="1.5"/>
+<rect x="450.0" y="414.2" width="34" height="20.8" rx="4" fill="#6d597a"/>
+<text x="425.0" y="218.66666666666666" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">10</text>
+<text x="467.0" y="406.1666666666667" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">1</text>
+<text x="446.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">webui_db</text>
+<text x="446.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(combined raw)</text>
+<rect x="548.0" y="414.2" width="34" height="20.8" rx="4" fill="#00695c" fill-opacity="0.38" stroke="#00695c" stroke-width="1.5"/>
+<rect x="590.0" y="414.2" width="34" height="20.8" rx="4" fill="#00695c"/>
+<text x="565.0" y="406.1666666666667" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">1</text>
+<text x="607.0" y="406.1666666666667" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">1</text>
+<text x="586.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">webui_db</text>
+<text x="586.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(logical rows)</text>
+<rect x="688.0" y="330.8" width="34" height="104.2" rx="4" fill="#4c6a82" fill-opacity="0.38" stroke="#4c6a82" stroke-width="1.5"/>
+<rect x="730.0" y="330.8" width="34" height="104.2" rx="4" fill="#4c6a82"/>
+<text x="705.0" y="322.8333333333333" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">5</text>
+<text x="747.0" y="322.8333333333333" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">5</text>
+<text x="726.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">vector_db</text>
+<text x="726.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(combined raw)</text>
+<rect x="828.0" y="372.5" width="34" height="62.5" rx="4" fill="#00695c" fill-opacity="0.38" stroke="#00695c" stroke-width="1.5"/>
+<rect x="870.0" y="372.5" width="34" height="62.5" rx="4" fill="#00695c"/>
+<text x="845.0" y="364.5" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">3</text>
+<text x="887.0" y="364.5" text-anchor="middle" font-family="DejaVu Sans" font-size="12.5" font-weight="700" fill="#112d41">3</text>
+<text x="866.0" y="457" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">vector_db</text>
+<text x="866.0" y="473" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">(logical 3-store)</text>
+<rect x="42" y="502" width="916" height="52" rx="9" fill="#f4f7f9"/>
+<text x="500" y="523" text-anchor="middle" font-family="DejaVu Sans" font-size="13.5" font-weight="700" fill="#112d41">Zero DELETE: webui.db-wal shrank 127,752 -&gt; 4,152 B (-96.8%) | raw target dropped 10 -&gt; 1 (-90%) | logical stayed 1 -&gt; 1</text>
+<text x="500" y="544" text-anchor="middle" font-family="DejaVu Sans" font-size="11.5" font-weight="400" fill="#5a6b78">Storage control_valid=true (cache 83/83 identical) | Timing INELIGIBLE (+5.154 ms &gt; 1 ms tol; descriptive only, NOT deletion).</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="12.8" font-weight="400" fill="#112d41">Source: open-webui-p05f-r3-c-001 (4f1040c; 40/15/2/15s). Storage valid; timing unmatched (excluded from primary matched comparison).</text>
+</svg>

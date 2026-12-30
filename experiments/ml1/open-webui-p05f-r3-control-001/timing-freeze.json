@@ -1,0 +1,130 @@
+{
+  "base_calibration_report": {
+    "async_hooks_observed": false,
+    "candidate_parameters": {
+      "W_obs_s": 20.075,
+      "basis": "non_deletion_p95_plus_explicit_headroom",
+      "delta_max_s": 2.0,
+      "freeze_permitted": true,
+      "http_timeout_s": 15.0,
+      "requires_owner_freeze_before_branch_c": true,
+      "t_settle_min_s": 5.0
+    },
+    "empty_hooks_do_not_prove_completion": true,
+    "evidence_origin": "measured",
+    "format": "ml1-p05-calibration",
+    "heuristic_limitation": "small_sample_p95_is_pilot_sizing_heuristic_not_tail_bound",
+    "hook_counts_incomplete": false,
+    "measured_provenance_verified": true,
+    "measures_delete_latency": false,
+    "min_samples_used": 5,
+    "not_real_calibration": false,
+    "observed_stats_s": {
+      "get_file_p95_s": 0.058,
+      "max_healthcheck_interval_s": 5.075,
+      "shutdown_p95_s": 2.366,
+      "signin_p95_s": 0.377,
+      "startup_p95_s": 21.121
+    },
+    "provenance_refs": [
+      "open-webui-p05f-fcal-001:fcal1-c01",
+      "open-webui-p05f-fcal-001:fcal2-c01",
+      "open-webui-p05f-fcal-001:fcal3-c01",
+      "open-webui-p05f-fcal-001:fcal4-c01",
+      "open-webui-p05f-fcal-001:fcal5-c01"
+    ],
+    "proves_async_completion": false,
+    "provisional": true,
+    "reasons": [],
+    "rejected_sample_count": 0,
+    "rejected_samples": [],
+    "schema_version": 4,
+    "status": "provisional_candidates_computed",
+    "synthetic_only": false,
+    "valid_sample_count": 5
+  },
+  "configured_policy_inputs": {
+    "configured_hc_label": "configured_not_measured",
+    "configured_hc_provenance": "ml/apps-audit/deployments/open-webui/compose.yaml:healthcheck.interval",
+    "configured_steady_state_healthcheck_s": 15.0,
+    "policy_delta_max_floor_s": 2.0,
+    "policy_http_timeout_floor_s": 15.0,
+    "policy_obs_buffer_s": 10.0,
+    "policy_settle_floor_s": 15.0
+  },
+  "format": "ml1-p05-timing-policy",
+  "historical_samples_pooled": false,
+  "measured_inputs_preserved": {
+    "evidence_origin": "measured",
+    "observed_action_proxy_p95_s": 0.434461,
+    "observed_startup_healthcheck_max_s": 5.075,
+    "observed_stats_s": {
+      "get_file_p95_s": 0.058,
+      "max_healthcheck_interval_s": 5.075,
+      "shutdown_p95_s": 2.366,
+      "signin_p95_s": 0.377,
+      "startup_p95_s": 21.121
+    },
+    "valid_sample_count": 5
+  },
+  "measures_delete_latency": false,
+  "owner_selected": true,
+  "pilot_sizing_policy_only": true,
+  "policy_id": "open-webui-r3-timing-freeze-001",
+  "proves_async_completion": false,
+  "recalibration_triggers": [
+    "Open WebUI version, image digest, or healthcheck.interval change",
+    "Host hardware, Docker VM RAM/CPU, or OS platform migration (e.g. Linux server or cold VM)",
+    "Knowledge-base, multi-file, or chat workload replacing standalone single-file pilot",
+    "Measured Branch D DELETE latency exceeding W_obs_s - t_settle_min_s (25.0s)",
+    "Repeated scheduling deviation exceeding delta_max_s (2.0s) or HTTP timeout breaches"
+  ],
+  "rejected_alternatives": [
+    {
+      "W_obs_s": 20.075,
+      "candidate": "unmodified_f3_observed_hc",
+      "delta_max_s": 2.0,
+      "http_timeout_s": 15.0,
+      "reason_rejected": "5.0s settling is shorter than one configured 15.0s steady-state healthcheck interval.",
+      "t_settle_min_s": 5.0
+    },
+    {
+      "W_obs_s": 30.075,
+      "candidate": "f3_floor_15s_observed_hc",
+      "delta_max_s": 2.0,
+      "http_timeout_s": 15.0,
+      "reason_rejected": "Uses start_period 5.075s polling rather than configured 15.0s steady-state interval.",
+      "t_settle_min_s": 15.0
+    },
+    {
+      "W_obs_s": 45.075,
+      "candidate": "f3_floor_30s_observed_hc",
+      "delta_max_s": 2.0,
+      "http_timeout_s": 15.0,
+      "reason_rejected": "Unnecessary extra 15s wait per branch for non-deletion pilot sizing.",
+      "t_settle_min_s": 30.0
+    }
+  ],
+  "retrospective_adjustment_permitted": false,
+  "schema_version": 1,
+  "selected_parameters": {
+    "W_obs_s": 40.0,
+    "basis": "derived_policy_floor_over_measured_calibration",
+    "delta_max_s": 2.0,
+    "http_timeout_s": 15.0,
+    "t_settle_min_s": 15.0
+  },
+  "selection_rationale": "Explicitly selected by Nehal before Branch C: adopts configured steady-state 15.0s healthcheck interval (compose.yaml, NOT relabelled as measured) as a conservative scheduling floor, plus 15.0s post-response settling and 10.0s observation buffer (W_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0, http_timeout_s=15.0). Preserves unmodified measured startup healthcheck maximum (5.075s, Docker start_period=120s polling) separately from +9.925s HC policy headroom and +10.0s settle floor headroom. Pilot-sizing policy only; does not measure DELETE latency or prove asynchronous completion.",
+  "selection_utc": "2026-12-30T10:26:23Z",
+  "source_csv_sha256": "faec910f9ac45ad656a1ffd2712749e92dc8c53d019a9ef0940c5ea7d1c3a2de",
+  "source_evidence_origin": "measured",
+  "source_run_id": "open-webui-p05f-fcal-001",
+  "status": "frozen_for_r3_pilot",
+  "transformation": {
+    "effective_hc_scheduling_floor_s": 15.0,
+    "formula": "W_obs_s = max(max(obs_hc_max, cfg_hc), obs_action_proxy_p95) + max(settle_floor, 2*obs_action_proxy_p95) + obs_buffer",
+    "policy_hc_headroom_over_observed_s": 9.925,
+    "policy_settle_headroom_over_base_s": 10.0,
+    "policy_w_obs_headroom_over_base_s": 19.925
+  }
+}

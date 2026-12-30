@@ -1,0 +1,31 @@
+store_area,artifact,metric,canary_kind,unit,t0_value,c1_value,delta,control_effect_note
+uploads,uploads_target_file,physical_occurrences,target,occurrences,1,1,0,Unchanged; exact upload SHA-256 match
+uploads,uploads_retained_file,physical_occurrences,retained,occurrences,1,1,0,Unchanged; exact upload SHA-256 match
+uploads,uploads_all,physical_occurrences,negative_control,occurrences,0,0,0,Clean negative control
+webui_db,webui.db,file_bytes,all,bytes,876544,876544,0,Same size; SHA-256 changed (390ff988..a47c -> 73422091..7fd2)
+webui_db,webui.db,physical_occurrences,target,occurrences,0,1,1,Moved into main DB file with zero DELETE
+webui_db,webui.db,physical_occurrences,retained,occurrences,0,1,1,Moved into main DB file with zero DELETE
+webui_db,webui.db-wal,file_bytes,all,bytes,127752,4152,-123600,Shrank 96.8% with zero DELETE (checkpoint trigger not directly verified)
+webui_db,webui.db-wal,physical_occurrences,target,occurrences,10,0,-10,WAL occurrences dropped to 0 with zero DELETE
+webui_db,webui.db-wal,physical_occurrences,retained,occurrences,4,0,-4,WAL occurrences dropped to 0 with zero DELETE
+webui_db,webui.db-shm,file_bytes,all,bytes,32768,32768,0,Same size; SHA-256 changed (c26be318..e920 -> aa396573..65ef)
+webui_db,webui_db_combined,physical_occurrences,target,occurrences,10,1,-9,Physical drop of 90% with zero DELETE (NOT logical deletion)
+webui_db,webui_db_combined,physical_occurrences,retained,occurrences,4,1,-3,Physical drop of 75% with zero DELETE (NOT logical deletion)
+webui_db,webui_db_combined,physical_occurrences,negative_control,occurrences,0,0,0,Clean negative control
+webui_db,webui.db_logical_file_data,logical_records,target,rows,1,1,0,Preserved (ownership verified)
+webui_db,webui.db_logical_file_data,logical_records,retained,rows,1,1,0,Preserved (ownership verified)
+webui_db,webui.db_logical_file_data,logical_records,negative_control,rows,0,0,0,Clean negative control
+webui_db,webui.db_table_counts,file_rows,all,rows,2,2,0,Unchanged
+webui_db,webui.db_table_counts,user_rows,all,rows,3,3,0,Unchanged
+webui_db,webui.db_table_counts,auth_rows,all,rows,3,3,0,Unchanged
+webui_db,webui.db_table_counts,function_and_webhook_rows,all,rows,0,0,0,function=0 function_history=0 channel_webhook=0 automation=0 automation_run=0 knowledge=0
+vector_db,chroma.sqlite3,file_bytes,all,bytes,212992,212992,0,Same size; SHA-256 changed (4f674e5d..8809 -> b0f64be0..b212)
+vector_db,vector_db_combined,physical_occurrences,target,occurrences,5,5,0,Unchanged
+vector_db,vector_db_combined,physical_occurrences,retained,occurrences,4,4,0,Unchanged
+vector_db,vector_db_combined,physical_occurrences,negative_control,occurrences,0,0,0,Clean negative control
+vector_db,chroma_3_sqlite_storages,logical_records,target,records,3,3,0,1 embedding_metadata + 1 FTS5 _content + 1 embeddings_queue
+vector_db,chroma_3_sqlite_storages,logical_records,retained,records,3,3,0,1 embedding_metadata + 1 FTS5 _content + 1 embeddings_queue
+vector_db,chroma_3_sqlite_storages,logical_records,negative_control,records,0,0,0,Clean negative control
+vector_db,hnsw_data_level0_bin,all_zero_count,all,files,2,2,0,Both 167600-byte segment files all_zero=true (1 vector/collection)
+cache,cache_tar_stream,files_sha256_count,all,files,83,83,0,100% SHA-256 identical T0 vs C1 (277045771 B); 0 marker hits
+cache,cache_tar_stream,symlink_count,all,symlinks,30,30,0,100% symlink targets identical T0 vs C1; 0 escaping
