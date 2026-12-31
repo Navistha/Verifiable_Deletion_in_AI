@@ -1130,22 +1130,288 @@ def verify_control_provenance_for_treatment(
     return sorted(set(errs))
 
 
+def _index_manifest_entry_types(
+    manifest_doc: Any,
+    *,
+    redacted: bool,
+    checked_entries_sha: str,
+    checked_root_sha: str,
+    checked_entries_count: int,
+    label: str,
+    side: str,
+) -> tuple[dict[str, str] | None, list[str]]:
+    """Index manifest path_ref -> entry type after verifying manifest integrity against comparison."""
+    if not isinstance(manifest_doc, Mapping):
+        return None, [f"{label}_dir_atime_{side}_manifest_missing"]
+    if manifest_doc.get("format") != "ml1-fs-manifest" or manifest_doc.get("schema_version") != 2:
+        return None, [f"{label}_dir_atime_{side}_manifest_unsupported_schema"]
+    if manifest_doc.get("complete") is not True:
+        return None, [f"{label}_dir_atime_{side}_manifest_incomplete"]
+    if manifest_doc.get("entries_sha256") != checked_entries_sha:
+        return None, [f"{label}_dir_atime_{side}_entries_sha256_mismatch"]
+    if manifest_doc.get("root_metadata_sha256") != checked_root_sha:
+        return None, [f"{label}_dir_atime_{side}_root_sha256_mismatch"]
+    entries = manifest_doc.get("entries")
+    if not isinstance(entries, list) or len(entries) != checked_entries_count:
+        return None, [f"{label}_dir_atime_{side}_entries_count_mismatch"]
+    out: dict[str, str] = {}
+    for entry in entries:
+        if not isinstance(entry, Mapping):
+            return None, [f"{label}_dir_atime_{side}_entry_malformed"]
+        rel = entry.get("path")
+        etype = entry.get("type")
+        if not isinstance(rel, str) or not rel or not isinstance(etype, str) or not etype:
+            return None, [f"{label}_dir_atime_{side}_entry_missing_path_or_type"]
+        key = f"sha256:{hashlib.sha256(rel.encode('utf-8', 'surrogateescape')).hexdigest()[:16]}" if redacted else rel
+        if key in out:
+            return None, [f"{label}_dir_atime_{side}_path_ref_ambiguous"]
+        out[key] = etype
+    return out, []
+
+
+def verify_original_baseline_comparison(
+    comparison: Any,
+    *,
+    left_manifest: Mapping[str, Any] | None = None,
+    right_manifest: Mapping[str, Any] | None = None,
+    label: str = "baseline",
+) -> tuple[str, list[str], list[str]]:
+    """Verify original baseline immutability without rewriting comparison classifications.
+
+    Returns `(status, errors, acceptance_reasons)` where `status` is one of:
+    - `"exact_equal"` (`classification == "verified_equal"`, zero diffs)
+    - `"accepted_directory_atime_only"` (`classification == "informational_metadata_difference"`,
+      every non-root diff is strictly `atime_ns` on a manifest-verified directory, and every root
+      diff is strictly `atime_ns`)
+    - `"rejected"` (any mandatory, precision-loss, missing-evidence, count-mismatch, or
+      non-directory / non-`atime_ns` difference)
+    """
+    if not isinstance(comparison, Mapping):
+        return "rejected", [f"{label}_comparison_not_mapping"], []
+
+    errs: list[str] = []
+    if comparison.get("format") != "ml1-preservation-comparison" or comparison.get("schema_version") != 2:
+        errs.append(f"{label}_comparison_unsupported_schema")
+    if comparison.get("mandatory_equal") is not True:
+        errs.append(f"{label}_mandatory_equal_not_true")
+    if comparison.get("archive_content_equal") is not True:
+        errs.append(f"{label}_archive_content_equal_not_true")
+    if comparison.get("full_volume_equivalence_eligible") is not True:
+        errs.append(f"{label}_not_full_volume_equivalence_eligible")
+    if comparison.get("ownership_verification") != "verified_equal":
+        errs.append(f"{label}_ownership_not_verified_equal")
+    if comparison.get("root_equivalence") != "verified_equal":
+        errs.append(f"{label}_root_equivalence_not_verified_equal")
+    if comparison.get("root_mtime_status") != "matched":
+        errs.append(f"{label}_root_mtime_not_matched")
+    paths_redacted = comparison.get("paths_redacted")
+    if not isinstance(paths_redacted, bool):
+        errs.append(f"{label}_paths_redacted_invalid")
+
+    checked = comparison.get("checked")
+    if not isinstance(checked, Mapping):
+        errs.append(f"{label}_checked_section_missing")
+        checked = {}
+    else:
+        if checked.get("sides_compared") is not True:
+            errs.append(f"{label}_sides_not_compared")
+        if checked.get("left_complete") is not True or checked.get("right_complete") is not True:
+            errs.append(f"{label}_manifest_side_incomplete")
+        if checked.get("ownership_verification") != "verified_equal":
+            errs.append(f"{label}_checked_ownership_mismatch")
+        if checked.get("root_equivalence") != "verified_equal":
+            errs.append(f"{label}_checked_root_equivalence_mismatch")
+        if checked.get("root_mtime_status") != "matched":
+            errs.append(f"{label}_checked_root_mtime_mismatch")
+        for hk in ("left_entries_sha256", "right_entries_sha256", "left_root_metadata_sha256", "right_root_metadata_sha256"):
+            hv = checked.get(hk)
+            if not isinstance(hv, str) or not rc._FULL_HEX64_RE.fullmatch(hv):
+                errs.append(f"{label}_checked_hash_invalid:{hk}")
+        if (
+            isinstance(checked.get("left_entries_sha256"), str)
+            and isinstance(checked.get("right_entries_sha256"), str)
+            and checked["left_entries_sha256"] != checked["right_entries_sha256"]
+        ):
+            errs.append(f"{label}_entries_sha256_mismatch")
+        if (
+            isinstance(checked.get("left_root_metadata_sha256"), str)
+            and isinstance(checked.get("right_root_metadata_sha256"), str)
+            and checked["left_root_metadata_sha256"] != checked["right_root_metadata_sha256"]
+        ):
+            errs.append(f"{label}_root_metadata_sha256_mismatch")
+        for ck in ("entries_left", "entries_right", "paths_compared"):
+            cv = checked.get(ck)
+            if not _is_strict_int(cv) or cv < 0:
+                errs.append(f"{label}_checked_count_invalid:{ck}")
+        if (
+            _is_strict_int(checked.get("entries_left"))
+            and _is_strict_int(checked.get("entries_right"))
+            and _is_strict_int(checked.get("paths_compared"))
+            and not (checked["entries_left"] == checked["entries_right"] == checked["paths_compared"])
+        ):
+            errs.append(f"{label}_checked_counts_inconsistent")
+
+    counts = comparison.get("counts")
+    diffs = comparison.get("differences")
+    rdiffs = comparison.get("root_differences")
+    if not isinstance(counts, Mapping):
+        errs.append(f"{label}_counts_section_missing")
+        counts = {}
+    if not isinstance(diffs, Mapping):
+        errs.append(f"{label}_differences_section_missing")
+        diffs = {}
+    if not isinstance(rdiffs, Mapping):
+        errs.append(f"{label}_root_differences_section_missing")
+        rdiffs = {}
+
+    confirmed = diffs.get("confirmed")
+    prec_loss = diffs.get("expected_archive_precision_loss")
+    info_list = diffs.get("informational")
+    rmand = rdiffs.get("mandatory")
+    rinfo = rdiffs.get("informational")
+    for lname, lval in (
+        ("confirmed", confirmed),
+        ("expected_archive_precision_loss", prec_loss),
+        ("informational", info_list),
+        ("root_mandatory", rmand),
+        ("root_informational", rinfo),
+    ):
+        if not isinstance(lval, list):
+            errs.append(f"{label}_difference_array_invalid:{lname}")
+
+    req_count_keys = (
+        "confirmed_differences",
+        "expected_archive_precision_loss",
+        "informational_metadata_differences",
+        "root_mandatory_differences",
+        "root_informational_differences",
+    )
+    for ck in req_count_keys:
+        cv = counts.get(ck)
+        if not _is_strict_int(cv) or cv < 0:
+            errs.append(f"{label}_count_invalid:{ck}")
+
+    if isinstance(confirmed, list) and _is_strict_int(counts.get("confirmed_differences")):
+        if len(confirmed) != counts["confirmed_differences"]:
+            errs.append(f"{label}_count_mismatch:confirmed")
+        if len(confirmed) > 0:
+            errs.append(f"{label}_confirmed_differences_present")
+    if isinstance(prec_loss, list) and _is_strict_int(counts.get("expected_archive_precision_loss")):
+        if len(prec_loss) != counts["expected_archive_precision_loss"]:
+            errs.append(f"{label}_count_mismatch:precision_loss")
+        if len(prec_loss) > 0:
+            errs.append(f"{label}_archive_precision_loss_present")
+    if isinstance(rmand, list) and _is_strict_int(counts.get("root_mandatory_differences")):
+        if len(rmand) != counts["root_mandatory_differences"]:
+            errs.append(f"{label}_count_mismatch:root_mandatory")
+        if len(rmand) > 0:
+            errs.append(f"{label}_root_mandatory_differences_present")
+    if isinstance(info_list, list) and _is_strict_int(counts.get("informational_metadata_differences")):
+        if len(info_list) != counts["informational_metadata_differences"]:
+            errs.append(f"{label}_count_mismatch:informational")
+    if isinstance(rinfo, list) and _is_strict_int(counts.get("root_informational_differences")):
+        if len(rinfo) != counts["root_informational_differences"]:
+            errs.append(f"{label}_count_mismatch:root_informational")
+
+    classification = comparison.get("classification")
+    if errs:
+        return "rejected", errs, []
+
+    assert isinstance(info_list, list) and isinstance(rinfo, list) and isinstance(paths_redacted, bool)
+    if classification == "verified_equal":
+        if len(info_list) != 0 or len(rinfo) != 0:
+            return "rejected", [f"{label}_verified_equal_contradicts_informational_diffs"], []
+        return "exact_equal", [], ["exact_mandatory_and_informational_equality"]
+
+    if classification != "informational_metadata_difference":
+        return "rejected", [f"{label}_unsupported_classification:{classification}"], []
+
+    if len(info_list) == 0 and len(rinfo) == 0:
+        return "rejected", [f"{label}_informational_classification_without_diffs"], []
+
+    # Validate every root informational difference is strictly atime_ns.
+    for rd in rinfo:
+        if not isinstance(rd, Mapping) or rd.get("field") != "atime_ns":
+            return "rejected", [f"{label}_root_non_atime_difference_refused"], []
+
+    # Validate every entry informational difference is strictly atime_ns on a verified directory.
+    if len(info_list) > 0:
+        l_idx, l_errs = _index_manifest_entry_types(
+            left_manifest,
+            redacted=paths_redacted,
+            checked_entries_sha=str(checked["left_entries_sha256"]),
+            checked_root_sha=str(checked["left_root_metadata_sha256"]),
+            checked_entries_count=int(checked["entries_left"]),
+            label=label,
+            side="left",
+        )
+        r_idx, r_errs = _index_manifest_entry_types(
+            right_manifest,
+            redacted=paths_redacted,
+            checked_entries_sha=str(checked["right_entries_sha256"]),
+            checked_root_sha=str(checked["right_root_metadata_sha256"]),
+            checked_entries_count=int(checked["entries_right"]),
+            label=label,
+            side="right",
+        )
+        if l_errs or r_idx is None or l_idx is None or r_errs:
+            return "rejected", l_errs + r_errs, []
+        for item in info_list:
+            if not isinstance(item, Mapping):
+                return "rejected", [f"{label}_informational_diff_malformed"], []
+            if item.get("field") != "atime_ns" or item.get("kind") != "informational_diff":
+                return "rejected", [f"{label}_non_atime_informational_diff_refused"], []
+            pref = item.get("path_ref")
+            if not isinstance(pref, str) or not pref:
+                return "rejected", [f"{label}_informational_diff_missing_path_ref"], []
+            if pref not in l_idx or pref not in r_idx:
+                return "rejected", [f"{label}_dir_atime_entry_missing_from_manifest"], []
+            if l_idx[pref] != "dir" or r_idx[pref] != "dir":
+                return "rejected", [f"{label}_non_directory_atime_change_refused"], []
+
+    reasons_out = [
+        "mandatory_and_root_hashes_equal",
+        "informational_differences_exclusively_atime_ns",
+    ]
+    if len(info_list) > 0:
+        reasons_out.append("all_affected_entries_verified_directories_via_manifests")
+    if len(rinfo) > 0:
+        reasons_out.append("root_difference_exclusively_atime_ns")
+    return "accepted_directory_atime_only", [], reasons_out
+
+
+def verify_post_treatment_baseline(
+    baseline_post_comparison: Any,
+    *,
+    left_manifest: Mapping[str, Any] | None = None,
+    right_manifest: Mapping[str, Any] | None = None,
+) -> tuple[str, list[str], list[str]]:
+    """Apply the identical original-baseline verification policy after treatment finishes."""
+    return verify_original_baseline_comparison(
+        baseline_post_comparison,
+        left_manifest=left_manifest,
+        right_manifest=right_manifest,
+        label="baseline_post",
+    )
+
+
 def verify_baseline_and_clone_ready(
     *,
     baseline_pre_comparison: Mapping[str, Any],
     clone_d0_comparison: Mapping[str, Any],
     clone_root_ino: int,
+    baseline_pre_left_manifest: Mapping[str, Any] | None = None,
+    baseline_pre_right_manifest: Mapping[str, Any] | None = None,
     prior_root_inos: frozenset[int] = KNOWN_PRIOR_ROOT_INOS,
 ) -> list[str]:
     """Verify original baseline immutability and fresh isolated treatment clone readiness."""
-    errs: list[str] = []
-    if (
-        not isinstance(baseline_pre_comparison, Mapping)
-        or baseline_pre_comparison.get("classification") != "verified_equal"
-        or baseline_pre_comparison.get("archive_content_equal") is not True
-        or baseline_pre_comparison.get("full_volume_equivalence_eligible") is not True
-    ):
-        errs.append("baseline_pre_treatment_not_verified_equal")
+    _status, base_errs, _reasons = verify_original_baseline_comparison(
+        baseline_pre_comparison,
+        left_manifest=baseline_pre_left_manifest,
+        right_manifest=baseline_pre_right_manifest,
+        label="baseline_pre",
+    )
+    errs = list(base_errs)
     if (
         not isinstance(clone_d0_comparison, Mapping)
         or clone_d0_comparison.get("archive_content_equal") is not True
@@ -1390,6 +1656,8 @@ def run_live_treatment_branch(
     baseline_pre_comparison: Mapping[str, Any],
     clone_d0_comparison: Mapping[str, Any],
     clone_root_ino: int,
+    baseline_pre_left_manifest: Mapping[str, Any] | None = None,
+    baseline_pre_right_manifest: Mapping[str, Any] | None = None,
     timing_policy_doc: Mapping[str, Any],
     timing_policy_sha256: str,
     compose_file: Path,
@@ -1467,10 +1735,18 @@ def run_live_treatment_branch(
     if prov_errs:
         raise TreatmentRunError("control_or_policy_provenance_invalid", ",".join(prov_errs))
 
+    base_pre_status, base_pre_errs, base_pre_reasons = verify_original_baseline_comparison(
+        baseline_pre_comparison,
+        left_manifest=baseline_pre_left_manifest,
+        right_manifest=baseline_pre_right_manifest,
+        label="baseline_pre",
+    )
     clone_errs = verify_baseline_and_clone_ready(
         baseline_pre_comparison=baseline_pre_comparison,
         clone_d0_comparison=clone_d0_comparison,
         clone_root_ino=clone_root_ino,
+        baseline_pre_left_manifest=baseline_pre_left_manifest,
+        baseline_pre_right_manifest=baseline_pre_right_manifest,
         prior_root_inos=prior_root_inos,
     )
     if clone_errs:
@@ -1531,6 +1807,11 @@ def run_live_treatment_branch(
         "volume_name": branch.volume_name,
         "clone_root_ino": clone_root_ino,
         "port": branch.port,
+        "baseline_pre_verification": {
+            "status": base_pre_status,
+            "comparison_classification": baseline_pre_comparison.get("classification"),
+            "acceptance_reasons": list(base_pre_reasons),
+        },
         "policy_id": timing_policy_doc["policy_id"],
         "policy_schema_version": 2,
         "policy_sha256": timing_policy_sha256,

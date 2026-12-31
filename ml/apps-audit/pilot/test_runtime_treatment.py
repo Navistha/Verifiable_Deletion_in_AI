@@ -112,7 +112,54 @@ def _load_real_frozen_v2_and_c2() -> tuple[dict[str, Any], str, dict[str, Any]]:
 
 
 def _baseline_ok() -> dict[str, Any]:
-    return {"classification": "verified_equal", "archive_content_equal": True, "full_volume_equivalence_eligible": True}
+    e_sha = "1" * 64
+    r_sha = "2" * 64
+    return {
+        "format": "ml1-preservation-comparison",
+        "schema_version": 2,
+        "classification": "verified_equal",
+        "mandatory_equal": True,
+        "archive_content_equal": True,
+        "ownership_verification": "verified_equal",
+        "root_equivalence": "verified_equal",
+        "root_mtime_status": "matched",
+        "full_volume_equivalence_eligible": True,
+        "application_equivalence_established": False,
+        "left_label": "m0",
+        "right_label": "baseline-pre",
+        "paths_redacted": True,
+        "checked": {
+            "sides_compared": True,
+            "entries_left": 3,
+            "entries_right": 3,
+            "paths_compared": 3,
+            "left_complete": True,
+            "right_complete": True,
+            "left_entries_sha256": e_sha,
+            "right_entries_sha256": e_sha,
+            "left_root_metadata_sha256": r_sha,
+            "right_root_metadata_sha256": r_sha,
+            "ownership_verification": "verified_equal",
+            "root_equivalence": "verified_equal",
+            "root_mtime_status": "matched",
+        },
+        "counts": {
+            "confirmed_differences": 0,
+            "expected_archive_precision_loss": 0,
+            "informational_metadata_differences": 0,
+            "root_mandatory_differences": 0,
+            "root_informational_differences": 0,
+        },
+        "differences": {
+            "confirmed": [],
+            "expected_archive_precision_loss": [],
+            "informational": [],
+        },
+        "root_differences": {
+            "mandatory": [],
+            "informational": [],
+        },
+    }
 
 
 def _clone_ok() -> dict[str, Any]:
@@ -1396,6 +1443,206 @@ class HttpRedirectAndSafetyTest(unittest.TestCase):
         self.assertEqual(outcome, "uncertain")
         self.assertTrue(recon)
         self.assertEqual(detail, "transport_or_parse_redirect_refused")
+
+
+class TestBaselineDirectoryAtimeVerification(unittest.TestCase):
+    """Regression suite for narrow directory-atime-only original-baseline verification."""
+
+    @staticmethod
+    def _make_synth_manifests(*, dir_atime_bump_ns: int = 0, file_atime_bump_ns: int = 0, link_atime_bump_ns: int = 0) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        pres_dir = str(HERE.parent / "preservation")
+        added = pres_dir not in sys.path
+        if added:
+            sys.path.insert(0, pres_dir)
+        try:
+            import compare as cmp_mod
+            import manifest as mf_mod
+
+            def _build(d_bump: int, f_bump: int, l_bump: int, label: str) -> dict[str, Any]:
+                entries = [
+                    {
+                        "path": "cache", "type": "dir", "size": None, "sha256": None,
+                        "mode": "0755", "uid": 0, "gid": 0, "link_target": None,
+                        "mtime_s": 1700000000, "mtime_ns": 1700000000000000000, "mtime_precision": "ns",
+                        "fs_info": {"ino": 10, "atime_ns": 1700000000000000000 + d_bump, "ctime_ns": 1700000000000000000, "dir_size": 4096, "nlink": 2},
+                    },
+                    {
+                        "path": "cache/a.bin", "type": "file", "size": 3, "sha256": hashlib.sha256(b"abc").hexdigest(),
+                        "mode": "0644", "uid": 0, "gid": 0, "link_target": None,
+                        "mtime_s": 1700000000, "mtime_ns": 1700000000000000000, "mtime_precision": "ns",
+                        "fs_info": {"ino": 11, "atime_ns": 1700000000000000000 + f_bump, "ctime_ns": 1700000000000000000, "dir_size": None, "nlink": 1},
+                    },
+                    {
+                        "path": "cache/link", "type": "symlink", "size": None, "sha256": None,
+                        "mode": "0777", "uid": 0, "gid": 0, "link_target": "a.bin",
+                        "mtime_s": 1700000000, "mtime_ns": 1700000000000000000, "mtime_precision": "ns",
+                        "fs_info": {"ino": 12, "atime_ns": 1700000000000000000 + l_bump, "ctime_ns": 1700000000000000000, "dir_size": None, "nlink": 1},
+                    },
+                ]
+                root_meta = {
+                    "mode": "0755", "uid": 0, "gid": 0,
+                    "mtime_s": 1700000000, "mtime_ns": 1700000000000000000, "mtime_precision": "ns",
+                    "fs_info": {"ino": 2, "atime_ns": 1700000000000000000 + d_bump, "ctime_ns": 1700000000000000000, "dir_size": 4096, "nlink": 3},
+                }
+                e_sha = mf_mod.compute_entries_sha256(entries)
+                r_sha = mf_mod.compute_root_metadata_sha256(root_meta)
+                return {
+                    "format": "ml1-fs-manifest",
+                    "schema_version": 2,
+                    "manifest_mode": "operational",
+                    "paths_redacted": False,
+                    "restorable": True,
+                    "source_kind": "filesystem",
+                    "source_label": label,
+                    "archive_format": None,
+                    "ownership_supported": True,
+                    "mtime_precision": "ns",
+                    "created_at": "2026-12-30T09:00:00Z",
+                    "complete": True,
+                    "root_metadata": root_meta,
+                    "root_metadata_sha256": r_sha,
+                    "entries_sha256": e_sha,
+                    "summary": {"files": 1, "dirs": 1, "symlinks": 1, "total_file_bytes": 3, "unsupported": 0, "unreadable": 0, "changed_during_inventory": 0, "issue_count": 0},
+                    "issues": [],
+                    "entries": entries,
+                }
+
+            left = _build(0, 0, 0, "m0")
+            right = _build(dir_atime_bump_ns, file_atime_bump_ns, link_atime_bump_ns, "baseline-pre")
+            cmp_doc = cmp_mod.compare_manifests(left, right, redact_paths=True, left_label="m0", right_label="baseline-pre")
+            return left, right, cmp_doc
+        finally:
+            if added and pres_dir in sys.path:
+                sys.path.remove(pres_dir)
+
+    def test_exact_equal_and_dir_atime_only_accepted_without_mutating_comparison(self) -> None:
+        left0, right0, cmp0 = self._make_synth_manifests()
+        st0, e0, r0 = rt.verify_original_baseline_comparison(cmp0, left_manifest=left0, right_manifest=right0)
+        self.assertEqual(st0, "exact_equal")
+        self.assertEqual(e0, [])
+        self.assertIn("exact_mandatory_and_informational_equality", r0)
+
+        left, right, cmp_d = self._make_synth_manifests(dir_atime_bump_ns=87320_000_000_000)
+        snap = copy.deepcopy(cmp_d)
+        self.assertEqual(cmp_d["classification"], "informational_metadata_difference")
+        st_pre, e_pre, r_pre = rt.verify_original_baseline_comparison(cmp_d, left_manifest=left, right_manifest=right, label="baseline_pre")
+        st_post, e_post, r_post = rt.verify_post_treatment_baseline(cmp_d, left_manifest=left, right_manifest=right)
+        self.assertEqual(st_pre, "accepted_directory_atime_only")
+        self.assertEqual(st_post, "accepted_directory_atime_only")
+        self.assertEqual((e_pre, e_post), ([], []))
+        self.assertEqual(r_pre, r_post)
+        self.assertIn("all_affected_entries_verified_directories_via_manifests", r_pre)
+        # Original comparison dict must remain completely unmodified!
+        self.assertEqual(cmp_d, snap)
+
+        # verify_baseline_and_clone_ready() accepts too when manifests are supplied.
+        errs = rt.verify_baseline_and_clone_ready(
+            baseline_pre_comparison=cmp_d,
+            clone_d0_comparison=_clone_ok(),
+            clone_root_ino=999999,
+            baseline_pre_left_manifest=left,
+            baseline_pre_right_manifest=right,
+        )
+        self.assertEqual(errs, [])
+
+    def test_run_live_treatment_branch_records_dir_atime_acceptance_reason(self) -> None:
+        left, right, cmp_d = self._make_synth_manifests(dir_atime_bump_ns=87320_000_000_000)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            cp, mp, rp_f = _write_fixtures(root)
+            pol, pol_sha, c2_timing = _load_real_frozen_v2_and_c2()
+            branch = _treatment_branch()
+            clk = _SimClock()
+            with _patch_synth_disk_usage(12.0):
+                res = rt.run_live_treatment_branch(
+                    run_id="d-atime-test", pair_id="pair-atime-test", branch=branch,
+                    control_run_id=rt.PRIMARY_R3_CONTROL_RUN_ID, control_storage_valid=True,
+                    control_timing=c2_timing, baseline_pre_comparison=cmp_d,
+                    clone_d0_comparison=_clone_ok(), clone_root_ino=999999,
+                    baseline_pre_left_manifest=left, baseline_pre_right_manifest=right,
+                    timing_policy_doc=pol, timing_policy_sha256=pol_sha,
+                    compose_file=root / "c.yaml", override_file=root / "o.yaml", env_file=root / ".env",
+                    credentials_path=cp, mappings_path=mp, registry_path=rp_f, disk_path=root,
+                    expected_baseline_secret_sha256=FAKE_SECRET_SHA256,
+                    attempt_state_dir=root / "ledger", execution_enabled=True,
+                    owner_authorization_token=FAKE_OWNER_AUTH, authorized_pair_id="pair-atime-test",
+                    authorized_target_file_id=FAKE_TARGET_FID, expected_architecture="arm64",
+                    runner=_make_runner(branch, clk), opener=_FakeOpener(clk=clk), clock=clk, sleeper=clk.sleep,
+                )
+            self.assertTrue(res["completed"])
+            bpv = res["baseline_pre_verification"]
+            self.assertEqual(bpv["status"], "accepted_directory_atime_only")
+            self.assertEqual(bpv["comparison_classification"], "informational_metadata_difference")
+            self.assertIn("all_affected_entries_verified_directories_via_manifests", bpv["acceptance_reasons"])
+
+    def test_rejects_all_unsafe_or_non_directory_atime_variants(self) -> None:
+        # 1. File atime change rejected.
+        lf, rf, cmp_f = self._make_synth_manifests(file_atime_bump_ns=87320_000_000_000)
+        st, errs, _ = rt.verify_original_baseline_comparison(cmp_f, left_manifest=lf, right_manifest=rf)
+        self.assertEqual(st, "rejected")
+        self.assertTrue(any("non_directory_atime_change_refused" in e for e in errs))
+
+        # 2. Symlink atime change rejected.
+        ls, rs, cmp_s = self._make_synth_manifests(link_atime_bump_ns=87320_000_000_000)
+        st, errs, _ = rt.verify_original_baseline_comparison(cmp_s, left_manifest=ls, right_manifest=rs)
+        self.assertEqual(st, "rejected")
+        self.assertTrue(any("non_directory_atime_change_refused" in e for e in errs))
+
+        # Base valid dir-atime-only fixture for single-mutation rejection checks.
+        left, right, base_cmp = self._make_synth_manifests(dir_atime_bump_ns=87320_000_000_000)
+
+        # 3. Missing manifest entry-type evidence rejected.
+        st, errs, _ = rt.verify_original_baseline_comparison(base_cmp)
+        self.assertEqual(st, "rejected")
+        self.assertTrue(any("manifest_missing" in e for e in errs))
+
+        # 4. Mixed informational difference (dir atime + ctime_ns / ino).
+        mixed = copy.deepcopy(base_cmp)
+        mixed["differences"]["informational"].append({"path_ref": base_cmp["differences"]["informational"][0]["path_ref"], "kind": "informational_diff", "field": "ctime_ns", "left": 1, "right": 2})
+        mixed["counts"]["informational_metadata_differences"] = len(mixed["differences"]["informational"])
+        st, errs, _ = rt.verify_original_baseline_comparison(mixed, left_manifest=left, right_manifest=right)
+        self.assertEqual(st, "rejected")
+        self.assertTrue(any("non_atime_informational_diff_refused" in e for e in errs))
+
+        # 5. Root non-atime difference & root mtime change rejected.
+        rm = copy.deepcopy(base_cmp)
+        rm["root_differences"]["informational"][0]["field"] = "ino"
+        self.assertEqual(rt.verify_original_baseline_comparison(rm, left_manifest=left, right_manifest=right)[0], "rejected")
+        rm2 = copy.deepcopy(base_cmp)
+        rm2["root_mtime_status"] = "different"
+        self.assertEqual(rt.verify_original_baseline_comparison(rm2, left_manifest=left, right_manifest=right)[0], "rejected")
+
+        # 6. Mandatory difference / precision loss / ownership / changed hashes rejected.
+        for mutator in (
+            lambda d: d.update({"mandatory_equal": False}),
+            lambda d: (d["differences"]["confirmed"].append({"field": "sha256"}), d["counts"].update({"confirmed_differences": 1})),
+            lambda d: (d["differences"]["expected_archive_precision_loss"].append({"field": "mtime_ns"}), d["counts"].update({"expected_archive_precision_loss": 1})),
+            lambda d: d.update({"ownership_verification": "unverified"}),
+            lambda d: d["checked"].update({"right_entries_sha256": "f" * 64}),
+            lambda d: d["counts"].update({"informational_metadata_differences": 99}),
+            lambda d: d.update({"classification": "verified_equal"}),
+            lambda d: d.update({"classification": "verified_different"}),
+            lambda d: d["checked"].update({"right_complete": False}),
+            lambda d: d.pop("counts"),
+            lambda d: d["differences"]["informational"][0].update({"path_ref": "sha256:" + "0" * 16}),
+        ):
+            bad = copy.deepcopy(base_cmp)
+            mutator(bad)
+            self.assertEqual(rt.verify_original_baseline_comparison(bad, left_manifest=left, right_manifest=right)[0], "rejected")
+
+        # 7. Incomplete spoofed verified_equal dict rejected.
+        self.assertEqual(
+            rt.verify_original_baseline_comparison({"classification": "verified_equal", "archive_content_equal": True, "full_volume_equivalence_eligible": True})[0],
+            "rejected",
+        )
+
+        # 8. Post-treatment wrapper rejects file atime too.
+        self.assertEqual(rt.verify_post_treatment_baseline(cmp_f, left_manifest=lf, right_manifest=rf)[0], "rejected")
+
+        # 9. Manifest hash mismatch rejected even if comparison claims equal.
+        bad_left = copy.deepcopy(left)
+        bad_left["entries_sha256"] = "0" * 64
+        self.assertEqual(rt.verify_original_baseline_comparison(base_cmp, left_manifest=bad_left, right_manifest=right)[0], "rejected")
 
 
 if __name__ == "__main__":
