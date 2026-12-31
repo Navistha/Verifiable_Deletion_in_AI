@@ -104,4 +104,72 @@ python3.11 -W error -m unittest discover -s ml/apps-audit/pilot -v
 | Statistical unit metadata | `expected_replicate_id`, `expected_evidence_bundle_id`, seed/app/version/path/condition | Checked against `statistical_unit_meta` | Assigned per run | `statistical_unit_mismatch:*`; duplicate exec ID blocked in `reporting.py` |
 
 - **Synthetic disk-space assumption:** `test_runtime_treatment.py` explicitly stubs `rt.shutil.disk_usage` (`12.0 GiB` free; plus negative `4.9 GiB` refusal tests) without altering production `HARD_FLOOR_GIB = 5.0`. `test_runtime_calibrate.py` and `test_runtime_control.py` still use real `shutil.disk_usage(tmp_dir)` and expect `>= 5.0 GiB` free on `TMPDIR`.
-- **v3 test totals (local, offline, `-B -W error`):** `144+59+152+22+25+21+36+53 = 512 OK` on both Python `3.11.15` and `3.13.7` (`73` work areas OK, `11/11` SVGs reproduced byte-for-byte). Note: `fcntl.flock` assumes single-host local POSIX advisory locking (not distributed NFS); Linux `3.12.16` re-check pending external review.
+- **v3 test totals (published `9e72d91`, offline, `-B -W error`):** `144+59+152+22+25+21+36+53 = 512 OK` on both Python `3.11.15`/`3.13.7` (local) and `3.11.18`/`3.13.18` (CI `52935173460`).
+
+## Single-read byte-verified measured-evidence integration (`measured_evidence.py`, `M1`–`M6`, `ML1-043`)
+
+Uncommitted hardening on `9e72d91` closing all six trust-boundary gaps identified prior to live Step `F`:
+
+| Component / change | Gap(s) closed | Behaviour |
+| --- | --- | --- |
+| `measured_evidence.py` (`load_and_verify_scan_dir`, `verify_parent_manifest_inventory`, `read_verified_json_once`) | `M1`, `M2`, `M6` | External `expected_parent_manifest_sha256` and `expected_scan_manifest_sha256` pins required separately; `O_NOFOLLOW` + bounded buffer + SHA-256-before-parse + duplicate-JSON-key rejection; rejects symlinks, unsafe paths, duplicate entries, and uncovered files in scan & parent dirs (outside explicit exclusions). |
+| `measured_evidence.py` (`verify_large_file_stream`, `_normalize_cache_audit`, `_validate_control_execution_record`) | `M3` | Streams multi-hundred-MB/multi-GB archives in `1 MiB` chunks; loads supplemental JSONs, cache audits, and control/treatment execution records from manifest-verified bytes; preserves `files_sha256=None`/`symlinks=None` honestly on historical summaries (`cache_per_file_map_unavailable_historical_summary`); refuses contradictory `clean` + nonzero hits (`marker_hits` or `raw_hits_by_kind`); rejects older `R1/cache-audit.json` schema (`clean_and_hash_verified`) rather than silently relaxing enums. |
+| `measured_evidence.py` (`load_verified_branch_evidence`, `load_and_evaluate_measured_pair`) | `M4` | Public branch loader returns deep-immutable `MappingProxyType` + `tuple` views. Combined evaluator snapshots caller metadata via strict JSON round-trip, parses verified buffers into fresh private local objects within the atomic scope (no caller-reachable mutable bundle boundary), and returns strictly JSON-serializable output. |
+| `runtime_treatment.py` (`DEFAULT_LIVE_ATTEMPT_LEDGER_DIR_REL`, `validate_attempt_state_dir(..., create=False)`) | `M5` | Defines git-ignored `shared/ml1/open-webui/p05f-r3-attempt-ledger` (NOT created), makes `attempt_state_dir` and `require_attempt_ledger=True` mandatory when `allow_synthetic=False`, and prevents read-only evaluation from creating missing directories. |
+| `runtime_control.py` (`build_measured_scan_bundle`) | `M1`, `M2` | Hardened with `O_NOFOLLOW`, bounded single-read verify-before-parse, strict manifest syntax, duplicate-JSON-key rejection, uncovered/symlink refusal, and optional external `expected_scan_manifest_sha256`. |
+
+### `M4` boundary alternatives considered
+
+| Option | Design | Verdict & reason |
+| --- | --- | --- |
+| A. Pass `MappingProxyType` + `tuple` directly into `evaluation.py` | Freeze everywhere including internal evaluator input | **Rejected:** breaks existing `isinstance(..., list)`, `!= []`, and `json.dumps` contracts in reviewed `evaluation.py`/`runtime_treatment.py`. |
+| B. Separate loader returning mutable dicts | Caller loads bundle dicts, then passes them to evaluator | **Rejected:** re-opens the exact post-verification in-memory dict mutation gap (`M4`). |
+| C. **Deep-immutable public loader + combined atomic `load_and_evaluate_measured_pair()`** | Public `load_verified_branch_evidence()` returns `MappingProxyType`+`tuple`; combined evaluator keeps parsed dicts strictly private inside verification->evaluation scope | **Selected:** zero churn to already-reviewed `evaluation.py`/`reporting.py`, genuine immutability for callers, and strictly JSON-serializable output. |
+
+### `FIELD_SOURCE_MAP` (verified provenance per field)
+
+| Field group | Authoritative source |
+| --- | --- |
+| `scan.{summary,observations,details}` | `<scan_dir>/{summary,observations,details}.json` via external `expected_scan_manifest_sha256` |
+| `supplemental.{uploads_files,ownership_mappings_ok,webui_db_row_counts,chroma_components,hot_journal_present}` | `<parent_dir>/<supplemental_details_rel>` via external `expected_parent_manifest_sha256` |
+| `cache_audit` | `<parent_dir>/<cache_audit_rel>` via external `expected_parent_manifest_sha256` (`files_sha256=None` preserved honestly on historical summaries) |
+| `control`/`treatment` execution & timing | `<parent_dir>/<execution_record_rel>` via external `expected_parent_manifest_sha256` (+ on-disk `0700`/`0600` ledger for treatment) |
+| `timing_policy` / `registry` / `large_archive` | Verified independently against external SHA-256 pins (registry checks both file + canonical SHA-256; archive streamed in `1 MiB` chunks) |
+| `wrapper_identity` | `ProspectiveWrapperIdentity` (`historical_prospective_wrapper` vs `live_capture_assigned`; zero back-dated historical IDs) |
+
+- **Historical `R1`/`C2` compatibility note:** `R1/MANIFEST.sha256` (`18`), `t0-scan` (`3`), `C2/MANIFEST.sha256` (`23`), `c2-scan` (`3`), streamed `t0`/`c2` tar archives, and `timing-freeze-v2.json` all verify cleanly read-only. Zero preserved `R1`/`C2` JSONs contain `observation_id`/`branch_instance_id`, and `C2`'s `*-cache-audit-summary.json` files lack per-file `files_sha256`/`symlinks` maps (so Step `F` must supply verified per-file cache maps to avoid `cache_status="inconclusive"`).
+- **Updated test totals (`test_measured_evidence.py`, `11` tests):** `pilot/` `64` tests; **`523` total** across all `8` ML1 suites (offline, `-B -W error`, zero Docker, zero live `DELETE`, zero real ledger created). Note: `fcntl.flock` remains single-host POSIX advisory locking; Linux Python `3.12.16` re-check pending external review.
+
+## Cache completeness, synthetic separation & offline archive cache inventory (`v2`, `ML1-044`)
+
+Uncommitted `v2` hardening on `9e72d91` closing both independent review findings and adding reusable single-pass streaming `cache/` inventory reconstruction (`ml/apps-audit/pilot/cache_inventory.py`, internal format **`ml1-cache-inventory` `schema_version: 1`**, pure stdlib, zero PyYAML, zero Docker, zero extraction).
+
+### Cache-completeness classification truth table (`evaluation.py` + `measured_evidence.py`)
+
+| Cache evidence state (any of `T0`, `C1`, `D1`) | Category | `measured_evidence.py` | `evaluation.py` / `reporting.py` |
+| --- | --- | --- | --- |
+| Complete safe-key lowercase 64-hex `files_sha256` + `symlinks`, matching declared counts & `T0 == C1 == D1`, `marker_hits == 0` | Valid complete | Accepted (`status="clean"`) | Eligible (`valid_comparable`, `statistically_eligible=True` when rest valid) |
+| `files_sha256={}`, `symlinks={}`, **explicit `files_count=0`, `symlinks_count=0`, `total_bytes=0`** | Verified empty | Accepted (`status="clean"`) | Eligible |
+| Missing `files_sha256` or `symlinks` on `T0`, `C1`, or `D1` (Cases `A`, `B`, historical `C2` summaries) | Genuinely incomplete | Accepted with warning (`None` preserved) | `cache_status="inconclusive"`, `partially_inconclusive`, `statistically_eligible=False`, `H1 n=0` |
+| Empty `{}` **without** explicit `0` count field | Unconfirmed empty | Accepted with warning | `cache_status="inconclusive"`, `partially_inconclusive`, `H1 n=0` |
+| `files_sha256={}` with `files_count=83` / `total_bytes > 0` (Case `C`) or `files_sha256={"x":"oops"}` (Case `D`) | Malformed / contradictory | **Raises `MeasuredEvidenceError`** | `evidence_valid=False`, `invalidated_pair`, `statistically_eligible=False`, `H1 n=0` |
+| Path listed as both file & symlink, `clean` + nonzero `marker_hits`/`raw_hits_by_kind`/mismatches/escaping links | Contradictory | **Raises `MeasuredEvidenceError`** | `evidence_valid=False`, `invalidated_pair` (`contaminated` if neg-control hit) |
+| Tampered `cache_comparison` passed straight to `reporting.py` | Bypass attempt | N/A | Rejected by `validate_evaluation_record()` (`accepted=0`) |
+
+### Synthetic-evidence separation (`Part 2`)
+
+- `measured_evidence._reject_synthetic_or_non_measured_declarations()` (plus matching guards in `runtime_control.build_measured_scan_bundle()` and `evaluation._index_bundle()`) recursively inspects `summary.json`, `observations.json`, `details.json`, `supplemental`, `cache_audit`, `derived_cache_inventory`, `execution_record` (incl. nested `timing`), `timing_policy`, `registry`, and caller metadata.
+- Refuses any explicit `synthetic_only`, `not_experimental_results`, `simulated_only`, `allow_synthetic`, or `allow_synthetic_policy` that is not `False`, any `evidence_origin != "measured"`, or any `source_kind` containing `"synthetic"` — while **allowing** absent legacy provenance keys and legitimate canary identity fields (`synthetic_user_id`, `synthetic_document_id`).
+
+### Offline streaming archive cache inventory (`cache_inventory.py`)
+
+| Property | Design |
+| --- | --- |
+| Single-pass streaming | `_HashingStreamReader` wraps `tarfile.open(..., mode="r|")` (`O_NOFOLLOW`, `1 MiB` bounded chunks, drains EOF trailer, verifies `st_size`/`st_mtime_ns` unchanged & `actual_archive_sha256 == expected_archive_sha256`); **zero files extracted** |
+| Members & safety | Reuses `preservation/archive.py:{_normalize_member_path,_parse_pax_mtime_ns}`; rejects duplicates, symlink archive inputs, and hardlinks/special entries; flags escaping symlinks & case collisions without following symlinks |
+| Optional cross-checks | Verifies `expected_counts` and optional `ml1-fs-manifest` v2 (`sha256`, `size`, `link_target`, missing/extra files/links/dirs) |
+| Honest marker semantics | Optional `marker_scan_registry_path` runs cross-chunk overlap byte scan without ever leaking raw marker text; omitting it records `marker_scan_performed: false`, `marker_hits: null`, `status: "inconclusive"` |
+| Historical integration | `SeparateArchiveSource` + `DerivedCacheSource` verify separate private `0700`/`0600` derived manifest (`shared/ml1/open-webui/derived-cache-inventories/`, ignored) against streamed archive SHA-256 + historical summary counts without modifying `R1`/`C2` |
+| Redaction | `redact_paths=True` hashes paths & symlink targets to `sha256:<16-hex>` (refused for measured evaluation where `require_unredacted=True`) |
+
+- **`v2` test totals (`test_cache_inventory.py` `4` + `test_measured_evidence.py` `14`):** `pilot/` `71` tests; **`530` total** across all `8` ML1 suites (offline, `-B -W error`, zero Docker, zero live `DELETE`, zero real ledger created). Existing `p05f-r3-measured-evidence-verification.svg` (`12/12` SVGs) remains accurate and unchanged.

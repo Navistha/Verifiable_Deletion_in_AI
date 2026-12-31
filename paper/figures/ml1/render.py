@@ -680,4 +680,12 @@ if __name__ == "__main__":
         "Implemented & synthetically tested offline only. Not measured deletion evidence; source_run_id blank.",
         status="OFFLINE INFRASTRUCTURE   /   SYNTHETIC ONLY   /   NOT EXECUTED",
         head_size=19, detail_size=14, note_size=14)
+    flow("p05f-r3-measured-evidence-verification.svg", "Measured-evidence verification path (M1-M6)", [
+        [("External expected SHA-256 pins (M2, M6)", "Parent & nested scan manifests pinned outside dir."), ("Single-read bounded byte buffer (M1)", "O_NOFOLLOW, no symlinks/dups, hash before parse.")],
+        [("Verified supplemental & cache JSON (M3)", "Uploads, DB counts, Chroma, exec, 1 MiB tar stream."), ("Historical wrapper & null honesty", "Null files_sha256 kept None; explicit wrapper ID.")],
+        [("Mandatory 0700/0600 attempt ledger (M5)", "Read-only create=False check; fail closed if absent."), ("No mutable caller bundle boundary (M4)", "Public view frozen; private parse -> evaluator.")],
+        [("Combined load_and_evaluate_measured_pair() -> F4 validation -> F7 safe reporting", "Zero live DELETE, zero ledger created, zero survival.csv writes; historical R1/C2 verified read-only.")]],
+        "Offline hardening of 9e72d91 (synthetic tests + R1/C2 read-only compat). Not live deletion evidence; source_run_id blank.",
+        status="OFFLINE HARDENING (M1-M6)   /   NO LIVE DELETE",
+        head_size=18, detail_size=13.5, note_size=13.2)
     native_delete_flow()

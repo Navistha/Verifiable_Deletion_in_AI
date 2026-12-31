@@ -517,25 +517,121 @@ def build_measured_scan_bundle(
     chroma_components: Mapping[str, Any],
     cache_audit: Mapping[str, Any],
     hot_journal_present: bool = False,
+    expected_scan_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Assemble a real measured `ml1-scan-evidence` bundle for `evaluation.validate_control_gate()`.
+    """Assemble a real measured `ml1-scan-evidence` bundle using single-read manifest verification.
 
-    Refuses missing provenance digests or any attempt to pass synthetic evidence markers.
+    Fixes M1 (read-before-verify TOCTOU) and M2 (uncovered files & external manifest pin when
+    `expected_scan_manifest_sha256` is supplied). For full M1-M6 end-to-end byte verification
+    (including supplemental JSONs and ledger), prefer `measured_evidence.load_and_evaluate_measured_pair()`.
     """
-    summary = json.loads((scan_dir / "summary.json").read_text(encoding="utf-8"))
-    observations = json.loads((scan_dir / "observations.json").read_text(encoding="utf-8"))
-    details = json.loads((scan_dir / "details.json").read_text(encoding="utf-8"))
-    manifest_bytes = (scan_dir / "MANIFEST.sha256").read_bytes()
+    import os
+    import re
+    import stat
+
+    def _no_dup_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        out: dict[str, Any] = {}
+        for k, v in pairs:
+            if k in out:
+                raise ControlRunError("scan_json_duplicate_key", f"duplicate JSON key in scan output: {k}")
+            out[k] = v
+        return out
+
+    max_manifest_bytes = 4 * 1024 * 1024
+    max_json_bytes = 16 * 1024 * 1024
+    o_nofollow = getattr(os, "O_NOFOLLOW", 0)
+
+    if scan_dir.is_symlink() or not scan_dir.is_dir():
+        raise ControlRunError("scan_dir_invalid", "scan_dir must be a real non-symlink directory")
+    manifest_path = scan_dir / "MANIFEST.sha256"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ControlRunError("scan_manifest_missing", "scan MANIFEST.sha256 missing or symlink")
+    m_fd = os.open(str(manifest_path), os.O_RDONLY | o_nofollow)
+    try:
+        m_chunks: list[bytes] = []
+        m_total = 0
+        while True:
+            ch = os.read(m_fd, 65536)
+            if not ch:
+                break
+            m_total += len(ch)
+            if m_total > max_manifest_bytes:
+                raise ControlRunError("scan_manifest_too_large", "scan MANIFEST.sha256 exceeds size limit")
+            m_chunks.append(ch)
+        manifest_bytes = b"".join(m_chunks)
+    finally:
+        os.close(m_fd)
     manifest_sha = hashlib.sha256(manifest_bytes).hexdigest()
-    # Verify scan MANIFEST.sha256 before assembling bundle.
+    if expected_scan_manifest_sha256 is not None:
+        if not rc._FULL_HEX64_RE.fullmatch(expected_scan_manifest_sha256) or manifest_sha != expected_scan_manifest_sha256:
+            raise ControlRunError("scan_manifest_mismatch", "scan MANIFEST.sha256 differs from external expected digest")
+
+    entries: dict[str, str] = {}
     for line in manifest_bytes.decode("utf-8").splitlines():
-        s = line.strip()
-        if not s:
+        if not line:
             continue
-        exp_h, rel = s.split(None, 1)
-        act_h = hashlib.sha256((scan_dir / rel).read_bytes()).hexdigest()
-        if act_h != exp_h:
-            raise ControlRunError("scan_manifest_mismatch", f"scan file digest mismatch: {rel}")
+        if line.strip() != line:
+            raise ControlRunError("scan_manifest_malformed", "manifest line has unexpected surrounding whitespace")
+        m = re.fullmatch(r"([0-9a-f]{64})  (.+)", line) or re.fullmatch(r"([0-9a-f]{64}) (\S.+)", line)
+        if m is None:
+            raise ControlRunError("scan_manifest_malformed", "malformed scan MANIFEST.sha256 entry")
+        exp_h, rel = m.group(1), m.group(2)
+        if (
+            rel in entries
+            or rel.startswith("/")
+            or rel.endswith("/")
+            or "\\" in rel
+            or any(seg in ("", ".", "..") for seg in rel.split("/"))
+            or rel == "MANIFEST.sha256"
+        ):
+            raise ControlRunError("scan_manifest_malformed", f"unsafe or duplicate manifest entry: {rel}")
+        entries[rel] = exp_h
+    required_files = {"summary.json", "observations.json", "details.json"}
+    if set(entries.keys()) != required_files:
+        raise ControlRunError("scan_manifest_coverage_invalid", "scan manifest must cover exactly summary/observations/details JSON")
+    on_disk = set()
+    for child in sorted(scan_dir.iterdir()):
+        st = os.lstat(child)
+        if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
+            raise ControlRunError("scan_dir_unexpected_entry", f"unexpected non-regular entry in scan_dir: {child.name}")
+        if child.name != "MANIFEST.sha256":
+            on_disk.add(child.name)
+    if on_disk != required_files:
+        raise ControlRunError("scan_dir_uncovered_or_missing_files", "scan_dir contents do not match manifest coverage")
+
+    # Single-read verify-before-parse: read exact bytes once, hash them, then parse ONLY verified bytes!
+    verified_docs: dict[str, Any] = {}
+    for fname in sorted(required_files):
+        fd = os.open(str(scan_dir / fname), os.O_RDONLY | o_nofollow)
+        try:
+            chunks: list[bytes] = []
+            total = 0
+            while True:
+                chunk = os.read(fd, 65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_json_bytes:
+                    raise ControlRunError("scan_file_too_large", f"scan file exceeds size limit: {fname}")
+                chunks.append(chunk)
+            raw = b"".join(chunks)
+        finally:
+            os.close(fd)
+        if hashlib.sha256(raw).hexdigest() != entries[fname]:
+            raise ControlRunError("scan_manifest_mismatch", f"scan file digest mismatch: {fname}")
+        try:
+            parsed = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_dup_pairs)
+        except ControlRunError:
+            raise
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise ControlRunError("scan_json_invalid", f"invalid JSON in {fname}") from exc
+        if not isinstance(parsed, dict):
+            raise ControlRunError("scan_json_not_object", f"expected JSON object in {fname}")
+        verified_docs[fname] = parsed
+
+    summary = verified_docs["summary.json"]
+    observations = verified_docs["observations.json"]
+    details = verified_docs["details.json"]
 
     if not isinstance(measured_provenance, Mapping) or not all(
         isinstance(measured_provenance.get(k), str) and measured_provenance[k].strip()
@@ -546,6 +642,30 @@ def build_measured_scan_bundle(
         raise ControlRunError("synthetic_promotion_refused", "cannot promote synthetic evidence into measured bundle")
     if not rc._FULL_HEX64_RE.fullmatch(measured_provenance["manifest_sha256"]):
         raise ControlRunError("measured_provenance_sha_invalid", "manifest_sha256 must be lowercase 64-hex")
+
+    def _reject_synthetic_decl(obj: Any, doc_label: str) -> None:
+        if isinstance(obj, Mapping):
+            for k, v in obj.items():
+                if k in ("synthetic_only", "not_experimental_results", "simulated_only", "allow_synthetic", "allow_synthetic_policy"):
+                    if v is not False:
+                        raise ControlRunError("synthetic_promotion_refused", f"{doc_label} declares non-measured flag: {k}")
+                elif k == "evidence_origin" and v != "measured":
+                    raise ControlRunError("synthetic_promotion_refused", f"{doc_label} declares non-measured evidence_origin")
+                elif k == "source_kind" and isinstance(v, str) and "synthetic" in v.lower():
+                    raise ControlRunError("synthetic_promotion_refused", f"{doc_label} declares synthetic source_kind")
+                else:
+                    _reject_synthetic_decl(v, doc_label)
+        elif isinstance(obj, list):
+            for item in obj:
+                _reject_synthetic_decl(item, doc_label)
+
+    for d_label, d_obj in (
+        ("summary.json", summary),
+        ("observations.json", observations),
+        ("details.json", details),
+        ("cache_audit", cache_audit),
+    ):
+        _reject_synthetic_decl(d_obj, d_label)
 
     # Augment details copy with verified supplemental observations (never mutating scan output on disk).
     details_aug = dict(details)

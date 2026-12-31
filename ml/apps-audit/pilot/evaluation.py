@@ -361,46 +361,200 @@ def _index_bundle(bundle: Any, label: str) -> tuple[dict[str, Any], list[str]]:
         if store_canaries.get(sid) != expected_canaries or store_roles.get(sid) != EXPECTED_ROLES:
             errs.append(f"{label}_store_canary_set_incomplete:{sid}")
 
-    # Cache audit (strict type checks; never masks contaminated status!).
+    # Check nested provenance declarations inside summary/observations/details/cache_audit so
+    # an explicit synthetic declaration inside a source document cannot masquerade as "measured".
+    nested_synth_err = False
+    nested_docs: list[tuple[str, Any]] = [
+        ("summary", summary),
+        ("observations", obs_doc),
+        ("details", details),
+        ("cache_audit", cache_audit),
+    ]
+    if origin == "measured":
+        for dname, dval in nested_docs:
+            if not isinstance(dval, Mapping):
+                continue
+            for fk in ("synthetic_only", "not_experimental_results", "simulated_only"):
+                if fk in dval and dval.get(fk) is not False:
+                    errs.append(f"{label}_{dname}_{fk}_contradicts_measured")
+                    nested_synth_err = True
+            if "evidence_origin" in dval and dval.get("evidence_origin") != "measured":
+                errs.append(f"{label}_{dname}_evidence_origin_contradicts_measured")
+                nested_synth_err = True
+        if nested_synth_err:
+            origin = "mixed"
+
+    # Cache audit (strict type, SHA-256 syntax, safe path, count parity & completeness checks).
+    def _safe_cache_key(k: Any) -> bool:
+        if not isinstance(k, str) or not k or k.strip() != k or "\x00" in k or "\\" in k:
+            return False
+        if k.startswith("/") or k.endswith("/") or re.match(r"^[A-Za-z]:", k):
+            return False
+        parts = k.split("/")
+        return not any(p in ("", ".", "..") for p in parts)
+
     if isinstance(cache_audit, Mapping):
         raw_c_status = cache_audit.get("status", "inconclusive")
         cache_hits = cache_audit.get("marker_hits")
         if cache_hits is not None and not _is_nonneg_int(cache_hits):
             errs.append(f"{label}_cache_marker_hits_malformed")
             cache_hits = None
+
+        rhbk = cache_audit.get("raw_hits_by_kind")
+        rhbk_neg_pos = False
+        rhbk_any_pos = False
+        if rhbk is not None:
+            if not isinstance(rhbk, Mapping) or any(not isinstance(rk, str) or not _is_nonneg_int(rv) for rk, rv in rhbk.items()):
+                errs.append(f"{label}_cache_raw_hits_by_kind_malformed")
+            else:
+                rhbk_neg_pos = int(rhbk.get("negative_control", 0)) > 0
+                rhbk_any_pos = sum(int(rv) for rv in rhbk.values()) > 0
+                if rhbk_any_pos and raw_c_status == "clean":
+                    errs.append(f"{label}_cache_status_contradicts_raw_hits")
+
+        # Validate declared count fields (strict non-negative ints when present).
+        declared_fc: int | None = None
+        for ck in ("files_count", "cache_files_audited"):
+            if ck in cache_audit and cache_audit.get(ck) is not None:
+                cv = cache_audit.get(ck)
+                if not _is_nonneg_int(cv):
+                    errs.append(f"{label}_cache_count_malformed:{ck}")
+                elif declared_fc is not None and declared_fc != int(cv):
+                    errs.append(f"{label}_cache_conflicting_files_counts")
+                else:
+                    declared_fc = int(cv)
+
+        declared_sc: int | None = None
+        for ck in ("symlinks_count", "cache_symlinks_audited"):
+            if ck in cache_audit and cache_audit.get(ck) is not None:
+                cv = cache_audit.get(ck)
+                if not _is_nonneg_int(cv):
+                    errs.append(f"{label}_cache_count_malformed:{ck}")
+                elif declared_sc is not None and declared_sc != int(cv):
+                    errs.append(f"{label}_cache_conflicting_symlinks_counts")
+                else:
+                    declared_sc = int(cv)
+
+        declared_bytes: int | None = None
+        for ck in ("total_bytes", "cache_bytes_audited"):
+            if ck in cache_audit and cache_audit.get(ck) is not None:
+                cv = cache_audit.get(ck)
+                if not _is_nonneg_int(cv):
+                    errs.append(f"{label}_cache_count_malformed:{ck}")
+                elif declared_bytes is not None and declared_bytes != int(cv):
+                    errs.append(f"{label}_cache_conflicting_total_bytes")
+                else:
+                    declared_bytes = int(cv)
+
+        audit_anomaly_pos = False
+        for ak in (
+            "missing_files", "missing_files_count",
+            "extra_files", "extra_files_count",
+            "missing_links", "missing_links_count",
+            "extra_links", "extra_links_count",
+            "escaping_symlinks",
+            "mismatches", "sha256_mismatches", "symlink_target_mismatches",
+            "unsupported_entries",
+        ):
+            if ak in cache_audit and cache_audit.get(ak) is not None:
+                av = cache_audit.get(ak)
+                if not _is_nonneg_int(av):
+                    errs.append(f"{label}_cache_count_malformed:{ak}")
+                elif int(av) > 0:
+                    audit_anomaly_pos = True
+        if audit_anomaly_pos and raw_c_status == "clean":
+            errs.append(f"{label}_cache_clean_contradicts_audit_counts")
+
+        if cache_audit.get("coverage_complete") is False:
+            cov_flag_ok = False
+        elif "coverage_complete" in cache_audit and not isinstance(cache_audit.get("coverage_complete"), bool):
+            errs.append(f"{label}_cache_coverage_complete_not_bool")
+            cov_flag_ok = False
+        else:
+            cov_flag_ok = True
+
+        map_malformed = False
         raw_files_map = cache_audit.get("files_sha256")
         if raw_files_map is not None:
-            if not isinstance(raw_files_map, Mapping) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in raw_files_map.items()):
+            if not isinstance(raw_files_map, Mapping):
                 errs.append(f"{label}_cache_files_map_malformed")
                 files_map: dict[str, str] | None = None
+                map_malformed = True
+            elif any((not _safe_cache_key(k)) or (not isinstance(v, str)) or (not _HEX64_RE.fullmatch(v)) for k, v in raw_files_map.items()):
+                errs.append(f"{label}_cache_files_map_invalid_entry")
+                files_map = None
+                map_malformed = True
             else:
                 files_map = dict(raw_files_map)
         else:
             files_map = None
+
         raw_sym_map = cache_audit.get("symlinks")
         if raw_sym_map is not None:
-            if not isinstance(raw_sym_map, Mapping) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in raw_sym_map.items()):
+            if not isinstance(raw_sym_map, Mapping):
                 errs.append(f"{label}_cache_symlinks_map_malformed")
                 sym_map: dict[str, str] | None = None
+                map_malformed = True
+            elif any((not _safe_cache_key(k)) or (not isinstance(v, str)) or (not v) or ("\x00" in v) for k, v in raw_sym_map.items()):
+                errs.append(f"{label}_cache_symlinks_map_invalid_entry")
+                sym_map = None
+                map_malformed = True
             else:
                 sym_map = dict(raw_sym_map)
         else:
             sym_map = None
-        if raw_c_status == "contaminated" or (_is_nonneg_int(cache_hits) and cache_hits > 0):
-            contaminated = True
-            cache_status = "contaminated"
-        elif raw_c_status == "clean" and cache_hits == 0 and files_map is not None:
+
+        if files_map is not None and sym_map is not None and (set(files_map) & set(sym_map)):
+            errs.append(f"{label}_cache_path_type_collision")
+            map_malformed = True
+
+        if files_map is not None and declared_fc is not None and len(files_map) != declared_fc:
+            errs.append(f"{label}_cache_files_count_mismatch")
+            map_malformed = True
+        if sym_map is not None and declared_sc is not None and len(sym_map) != declared_sc:
+            errs.append(f"{label}_cache_symlinks_count_mismatch")
+            map_malformed = True
+        if files_map is not None and declared_bytes is not None and len(files_map) == 0 and declared_bytes > 0:
+            errs.append(f"{label}_cache_empty_files_contradicts_total_bytes")
+            map_malformed = True
+
+        # Distinguish verified empty inventory (explicit count==0) from unconfirmed empty map.
+        files_empty_unconfirmed = (files_map is not None and len(files_map) == 0 and declared_fc is None)
+        symlinks_empty_unconfirmed = (sym_map is not None and len(sym_map) == 0 and declared_sc is None)
+        inventory_complete = (
+            files_map is not None
+            and sym_map is not None
+            and not map_malformed
+            and not files_empty_unconfirmed
+            and not symlinks_empty_unconfirmed
+            and cov_flag_ok
+            and not audit_anomaly_pos
+        )
+
+        if raw_c_status == "contaminated" or (_is_nonneg_int(cache_hits) and cache_hits > 0) or rhbk_neg_pos or rhbk_any_pos:
+            if raw_c_status == "contaminated" or (_is_nonneg_int(cache_hits) and cache_hits > 0) or rhbk_neg_pos:
+                contaminated = True
+            if raw_c_status == "clean" and (_is_nonneg_int(cache_hits) and cache_hits > 0):
+                errs.append(f"{label}_cache_clean_contradicts_marker_hits")
+            cache_status = "contaminated" if (raw_c_status == "contaminated" or rhbk_neg_pos or (_is_nonneg_int(cache_hits) and cache_hits > 0)) else "inconclusive"
+        elif raw_c_status == "clean" and cache_hits == 0 and inventory_complete:
             cache_status = "clean"
         elif raw_c_status in ("clean", "inconclusive"):
             cache_status = "inconclusive"
         else:
             errs.append(f"{label}_cache_status_invalid")
             cache_status = "inconclusive"
-        cache_info = {"status": cache_status, "files_sha256": files_map, "symlinks": sym_map, "marker_hits": cache_hits}
+        cache_info = {
+            "status": cache_status,
+            "files_sha256": files_map,
+            "symlinks": sym_map,
+            "marker_hits": cache_hits,
+            "inventory_complete": inventory_complete,
+        }
     else:
         if cache_audit is not None:
             errs.append(f"{label}_cache_audit_malformed")
-        cache_info = {"status": "inconclusive", "files_sha256": None, "symlinks": None, "marker_hits": None}
+        cache_info = {"status": "inconclusive", "files_sha256": None, "symlinks": None, "marker_hits": None, "inventory_complete": False}
 
     if contaminated:
         neg_status = "contaminated"
@@ -994,13 +1148,20 @@ def evaluate_matched_pair(
     for sid in REQUIRED_STORES:
         if not c1["stores"].get(sid, {}).get("complete") or not d1["stores"].get(sid, {}).get("complete"):
             incomplete_stores[sid] = "store_inspection_incomplete"
-    if c1["cache"]["status"] != "clean" or d1["cache"]["status"] != "clean":
+    if any(b["cache"]["status"] != "clean" for b in (t0, c1, d1)):
         incomplete_stores["cache"] = "cache_audit_inconclusive_or_contaminated"
+    elif any(
+        b["cache"]["files_sha256"] is None
+        or b["cache"]["symlinks"] is None
+        or b["cache"].get("inventory_complete") is not True
+        for b in (t0, c1, d1)
+    ):
+        incomplete_stores["cache"] = "cache_inventory_incomplete_or_missing"
     elif (
-        (t0["cache"]["files_sha256"] is not None and c1["cache"]["files_sha256"] != t0["cache"]["files_sha256"])
-        or (t0["cache"]["files_sha256"] is not None and d1["cache"]["files_sha256"] != t0["cache"]["files_sha256"])
-        or (t0["cache"]["symlinks"] is not None and c1["cache"]["symlinks"] != t0["cache"]["symlinks"])
-        or (t0["cache"]["symlinks"] is not None and d1["cache"]["symlinks"] != t0["cache"]["symlinks"])
+        c1["cache"]["files_sha256"] != t0["cache"]["files_sha256"]
+        or d1["cache"]["files_sha256"] != t0["cache"]["files_sha256"]
+        or c1["cache"]["symlinks"] != t0["cache"]["symlinks"]
+        or d1["cache"]["symlinks"] != t0["cache"]["symlinks"]
     ):
         incomplete_stores["cache"] = "cache_contents_or_symlinks_changed"
 
@@ -1166,6 +1327,16 @@ def evaluate_matched_pair(
             "d1_matches_t0_files": (
                 t0["cache"]["files_sha256"] == d1["cache"]["files_sha256"]
                 if (t0["cache"]["files_sha256"] is not None and d1["cache"]["files_sha256"] is not None)
+                else None
+            ),
+            "c1_matches_t0_symlinks": (
+                t0["cache"]["symlinks"] == c1["cache"]["symlinks"]
+                if (t0["cache"]["symlinks"] is not None and c1["cache"]["symlinks"] is not None)
+                else None
+            ),
+            "d1_matches_t0_symlinks": (
+                t0["cache"]["symlinks"] == d1["cache"]["symlinks"]
+                if (t0["cache"]["symlinks"] is not None and d1["cache"]["symlinks"] is not None)
                 else None
             ),
         },
@@ -1484,6 +1655,20 @@ def validate_evaluation_record(record: Any) -> tuple[bool, list[str]]:
             )
             if st_el is not exp_stat:
                 errs.append("statistically_eligible_contradicts_underlying_fields")
+
+        if st_el is True:
+            cc = record.get("cache_comparison")
+            if not isinstance(cc, Mapping):
+                errs.append("statistically_eligible_missing_cache_comparison")
+            else:
+                if any(cc.get(k) != "clean" for k in ("t0_status", "c1_status", "d1_status")):
+                    errs.append("statistically_eligible_contradicts_cache_status")
+                if cc.get("c1_matches_t0_files") is not True or cc.get("d1_matches_t0_files") is not True:
+                    errs.append("statistically_eligible_contradicts_cache_files_match")
+                if "c1_matches_t0_symlinks" in cc and cc.get("c1_matches_t0_symlinks") is not True:
+                    errs.append("statistically_eligible_contradicts_cache_symlinks_match")
+                if "d1_matches_t0_symlinks" in cc and cc.get("d1_matches_t0_symlinks") is not True:
+                    errs.append("statistically_eligible_contradicts_cache_symlinks_match")
 
     # Hypothesis outcome consistency checks.
     hyps = record.get("hypotheses")

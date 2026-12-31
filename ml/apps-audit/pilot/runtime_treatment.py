@@ -104,6 +104,7 @@ PRIMARY_R3_R1_MANIFEST_SHA256 = "05a07c8790269ab8644f802db3d3140dd20798c3fdfeac7
 PRIMARY_R3_T0_SCAN_MANIFEST_SHA256 = "517fe4aa54956ad35aaff6b414cfef10d89d017e452583d4a2382923cc779bc4"
 PRIMARY_R3_POLICY_ID = "open-webui-r3-timing-freeze-002"
 PRIMARY_R3_POLICY_SHA256 = "a09484ed1ac63f0ce74b4648cd330f4cfef7538f338d274f8d21173d30b136bf"
+DEFAULT_LIVE_ATTEMPT_LEDGER_DIR_REL = Path("shared/ml1/open-webui/p05f-r3-attempt-ledger")
 _SNAPSHOT_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 VALID_EVIDENCE_ROLES = frozenset({"baseline_t0", "control", "treatment"})
 
@@ -418,7 +419,7 @@ def load_published_r3_c2_binding(repo_root: Path | None = None) -> ControlBindin
     )
 
 
-def validate_attempt_state_dir(attempt_state_dir: Any) -> Path:
+def validate_attempt_state_dir(attempt_state_dir: Any, *, create: bool = True) -> Path:
     """Validate durable private attempt-tracking directory (fail-closed; outside tracked repo)."""
     if not isinstance(attempt_state_dir, (str, Path)) or (isinstance(attempt_state_dir, str) and not attempt_state_dir.strip()):
         raise TreatmentRunError("attempt_state_dir_missing", "explicit durable attempt_state_dir is required")
@@ -447,6 +448,8 @@ def validate_attempt_state_dir(attempt_state_dir: Any) -> Path:
                     "attempt_state_dir_insecure_permissions",
                     "existing attempt_state_dir must have private mode 0700 (no group/other access)",
                 )
+        elif not create:
+            raise TreatmentRunError("attempt_state_dir_missing", "durable attempt_state_dir does not exist")
         else:
             os.makedirs(abs_path, mode=0o700, exist_ok=False)
             os.chmod(abs_path, 0o700)
@@ -467,8 +470,8 @@ class TreatmentAttemptStore:
     even after explicit reconciliation. Stores zero credentials, tokens, emails, or file IDs.
     """
 
-    def __init__(self, state_dir: Path | str) -> None:
-        self.state_dir = validate_attempt_state_dir(state_dir)
+    def __init__(self, state_dir: Path | str, *, create: bool = True) -> None:
+        self.state_dir = validate_attempt_state_dir(state_dir, create=create)
 
     def _pair_paths(self, pair_id: str) -> tuple[str, Path, Path]:
         key = _slug_key("pair", pair_id)
@@ -1941,7 +1944,7 @@ def _verify_exec_against_attempt_ledger(
 ) -> list[str]:
     errs: list[str] = []
     try:
-        ledger = TreatmentAttemptStore(attempt_state_dir).read_attempt(pair_id)
+        ledger = TreatmentAttemptStore(attempt_state_dir, create=False).read_attempt(pair_id)
     except TreatmentRunError as exc:
         return [f"attempt_ledger_unreadable:{exc.code}"]
     pairs = [
@@ -2230,6 +2233,16 @@ def evaluate_and_report_treatment_pair(
             raise TreatmentRunError(
                 "measured_binding_requirements_disabled",
                 "require_measured_fields must be True when allow_synthetic=False",
+            )
+        if attempt_state_dir is None:
+            raise TreatmentRunError(
+                "measured_attempt_ledger_required",
+                "persistent attempt_state_dir is mandatory when allow_synthetic=False",
+            )
+        if not require_attempt_ledger:
+            raise TreatmentRunError(
+                "measured_attempt_ledger_required",
+                "require_attempt_ledger cannot be disabled when allow_synthetic=False",
             )
 
     binding, bind_errs = _resolve_control_binding(expected_control_binding)
