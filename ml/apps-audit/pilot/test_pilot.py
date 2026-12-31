@@ -730,7 +730,7 @@ class V2TimingPolicyAndRegressionTest(unittest.TestCase):
         actual_w = round(ts - t0, 6)
         settle = round(ts - t_re, 6)
         dev = round(ts - target, 6)
-        we = ((t_re + 15.0) > (td + sched_tol)) if window_exceeded is None else window_exceeded
+        we = ((t_re + 15.0) > (td + num_tol)) if window_exceeded is None else window_exceeded
         oe = ((ts - target) > sched_tol) if oversleep_exceeded is None else oversleep_exceeded
         out: dict[str, Any] = {
             "completed": True,
@@ -887,6 +887,159 @@ class V2TimingPolicyAndRegressionTest(unittest.TestCase):
         r_unk = cal.assess_timing_comparability(bad_ver, self._v2_d(), w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0)
         self.assertIsNone(r_unk["timing_matched"])
         self.assertIn("invalid_policy_schema_version", r_unk["reasons"])
+
+    def test_v2_1_action_deadline_horizon_not_extended_by_scheduling_tolerance(self) -> None:
+        # Exact external review reproduction:
+        # W_obs=40, t_settle_min=15, t_req_end rel=25.05, t_stop rel=40.05, sched_tol=0.1 -> MUST FAIL!
+        t0 = 200.0
+        td = t0 + 40.0
+        d_ext = {
+            "completed": True,
+            "interrupted": False,
+            "policy_schema_version": 2,
+            "policy_id": "r3-freeze-v2",
+            "policy_sha256": "f" * 64,
+            "numeric_consistency_tol_s": 0.001,
+            "scheduling_tolerance_s": 0.1,
+            "t_act0_s": t0,
+            "t_deadline_s": td,
+            "t_req_start_s": t0,
+            "t_req_end_s": t0 + 25.05,
+            "t_stop_start_s": t0 + 40.05,
+            "actual_W_s": 40.05,
+            "post_response_settle_s": 15.0,
+            "scheduling_deviation_s": 0.0,
+            "action_deadline_exceeded": True,
+            "window_exceeded": True,
+            "scheduling_oversleep_exceeded": False,
+        }
+        r_ext = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651), d_ext,
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+            numeric_consistency_tol_s=0.001, scheduling_tolerance_s=0.1,
+            expected_policy_schema_version=2, expected_policy_id="r3-freeze-v2",
+            expected_policy_sha256="f" * 64,
+        )
+        self.assertFalse(r_ext["timing_matched"])
+        self.assertEqual(r_ext["timing_status"], "timing_unmatched")
+        self.assertTrue(r_ext["action_deadline_exceeded"])
+        self.assertIn("window_exceeded", r_ext["reasons"])
+        self.assertEqual(r_ext["evaluation_rule_revision"], cal.EVALUATION_RULE_REVISION)
+
+        # Claiming window_exceeded=False on that same 25.05 s action completion MUST flag contradiction!
+        d_ext_lie = dict(d_ext, window_exceeded=False, action_deadline_exceeded=False)
+        r_lie = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651), d_ext_lie,
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_lie["timing_matched"])
+        self.assertIn("treatment_window_exceeded_flag_contradicts_timestamps", r_lie["reasons"])
+        self.assertIn("treatment_action_deadline_flag_contradicts_timestamps", r_lie["reasons"])
+
+        # Just inside numeric rounding epsilon (25.0005 s) + legitimate 50 ms wake overshoot -> MATCHED!
+        r_in = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651),
+            self._v2_d(req_latency=25.0005, extra_oversleep=0.050),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertTrue(r_in["timing_matched"], r_in)
+
+        # Just outside numeric tolerance (25.002 s) with ZERO wake overshoot -> UNMATCHED!
+        r_out = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651),
+            self._v2_d(req_latency=25.002, extra_oversleep=0.0),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_out["timing_matched"])
+        self.assertIn("window_exceeded", r_out["reasons"])
+
+        # Action completes safely inside deadline (24.95 s) + 80 ms OS wake overshoot -> MATCHED!
+        r_wake_ok = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651),
+            self._v2_d(req_latency=24.95, extra_oversleep=0.080),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertTrue(r_wake_ok["timing_matched"], r_wake_ok)
+
+        # Action completes safely inside deadline (24.95 s) + 150 ms OS wake overshoot -> UNMATCHED!
+        r_wake_bad = cal.assess_timing_comparability(
+            self._v2_c(actual_w=40.000651),
+            self._v2_d(req_latency=24.95, extra_oversleep=0.150),
+            w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+        )
+        self.assertFalse(r_wake_bad["timing_matched"])
+        self.assertIn("treatment_scheduling_oversleep_exceeded", r_wake_bad["reasons"])
+        self.assertNotIn("window_exceeded", r_wake_bad["reasons"])
+
+        # Simulated orchestration also enforces strict v2.1 action deadline on slow DELETE (25.05 s)!
+        t0_b, c1_b, d1_b = sf.make_synth_scan_bundle("t0-s"), sf.make_synth_scan_bundle("c1-s"), _make_post_delete_d1("d1-s")
+        v2_samples = _make_cal_samples(5, startup_s=20.8, signin_s=0.37, get_file_s=0.055, shutdown_s=2.3, healthcheck_interval_s=5.07)
+        v2_base = cal.evaluate_calibration(v2_samples, min_samples=5)
+        import timing_policy as tp
+        v2_pol = tp.build_derived_timing_policy_v2(
+            policy_id="synth-v2-1", supersedes_policy_id="v1", supersedes_policy_sha256="1" * 64,
+            source_run_id="s", source_csv_sha256="2" * 64, base_calibration_report=v2_base,
+            observed_action_proxy_p95_s=0.425, configured_steady_state_healthcheck_s=15.0,
+            configured_hc_provenance="compose.yaml", policy_settle_floor_s=15.0,
+            policy_obs_buffer_s=10.0, policy_delta_max_floor_s=2.0, policy_http_timeout_floor_s=15.0,
+            numeric_consistency_tol_s=0.001, scheduling_tolerance_s=0.1,
+            scheduling_tolerance_basis="synth", scheduling_tolerance_benchmark_ref="b",
+            scheduling_tolerance_benchmark_summary={"n": 10}, evaluated_scheduling_candidates=[{"ms": 100}],
+            owner_selected=True, selection_utc="2026-12-30T12:00:00Z", selection_rationale="synth",
+            rejected_alternatives=[], recalibration_triggers=[], allow_synthetic_source=True,
+        )
+        with tempfile.TemporaryDirectory() as td:
+            pr = sf.build_real_f2_prep_report(Path(td), pair_id="p-v21")
+            ad_slow = _ok_adapter(t0_b, c1_b, d1_b, delete_response=orch.SimulatedDeleteResponse("http_200_ok", 25.05))
+            r_sim = orch.run_simulated_pilot(
+                "p-v21", ad_slow, prep_report=pr, calibration_report=v2_base,
+                timing_policy_doc=v2_pol, timing_mode="explicit_synthetic_demo",
+                w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+                authorization_token="SIM", statistical_unit_meta=_make_stat_meta(7),
+            )
+        self.assertTrue(r_sim["treatment_timing"]["action_deadline_exceeded"])
+        self.assertTrue(r_sim["treatment_timing"]["window_exceeded"])
+        self.assertFalse(r_sim["evaluation"]["timing"]["timing_matched"])
+        self.assertIn("window_exceeded", r_sim["evaluation"]["timing"]["reasons"])
+
+    def test_unmodified_published_c2_record_remains_eligible_under_v2_1(self) -> None:
+        import hashlib, re
+        repo = HERE.parents[2]
+        freeze_sha = hashlib.sha256(
+            (repo / "experiments/ml1/open-webui-p05f-r3-control-002/timing-freeze-v2.json").read_bytes()
+        ).hexdigest()
+        yaml_text = (repo / "experiments/ml1/open-webui-p05f-r3-control-002/run.yaml").read_text(encoding="utf-8")
+        # Pure-stdlib extraction of the exact unmodified monotonic_timing mapping (no PyYAML in CI).
+        m = re.search(r"    monotonic_timing:\n((?:      [^\n]+\n)+)", yaml_text)
+        self.assertIsNotNone(m, "monotonic_timing block missing from C2 run.yaml")
+        c2_timing: dict[str, Any] = {}
+        for ln in m.group(1).splitlines():
+            k, _, raw_v = ln.strip().partition(":")
+            v = raw_v.strip()
+            if v == "true":
+                c2_timing[k] = True
+            elif v == "false":
+                c2_timing[k] = False
+            elif re.fullmatch(r"\d+", v):
+                c2_timing[k] = int(v)
+            elif re.fullmatch(r"-?\d+\.\d+", v):
+                c2_timing[k] = float(v)
+            else:
+                c2_timing[k] = v.strip("\"'")
+        self.assertEqual(c2_timing["policy_sha256"], freeze_sha)
+        for name, d_tim, exp_ok in (
+            ("ideal_40s", self._v2_d(policy_id="open-webui-r3-timing-freeze-002", policy_sha=freeze_sha, req_latency=0.25, extra_oversleep=0.0), True),
+            ("jitter_80ms", self._v2_d(policy_id="open-webui-r3-timing-freeze-002", policy_sha=freeze_sha, req_latency=0.25, extra_oversleep=0.080), True),
+            ("action_25_05s", self._v2_d(policy_id="open-webui-r3-timing-freeze-002", policy_sha=freeze_sha, req_latency=25.05, extra_oversleep=0.0), False),
+        ):
+            with self.subTest(case=name):
+                res = cal.assess_timing_comparability(
+                    c2_timing, d_tim, w_obs_s=40.0, t_settle_min_s=15.0, delta_max_s=2.0,
+                    numeric_consistency_tol_s=0.001, scheduling_tolerance_s=0.1,
+                    expected_policy_schema_version=2, expected_policy_id="open-webui-r3-timing-freeze-002",
+                    expected_policy_sha256=freeze_sha,
+                )
+                self.assertIs(res["timing_matched"], exp_ok, res)
 
     def test_evaluation_validator_and_reporting_block_mixed_or_tampered_v2_records(self) -> None:
         t0 = sf.make_synth_scan_bundle("t0-v2")

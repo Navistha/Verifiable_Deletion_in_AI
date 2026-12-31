@@ -910,6 +910,12 @@ def evaluate_matched_pair(
     delete_outcome: str | None = "unknown",
     over_deletion_evidence: Any = None,
     statistical_unit_meta: Any = None,
+    execution_record_valid: bool | None = None,
+    execution_record_errors: list[str] | None = None,
+    reconciliation_required: bool | None = None,
+    evidence_binding_valid: bool | None = None,
+    evidence_binding_errors: list[str] | None = None,
+    evidence_binding_summary: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Evaluate matched T0/C1/D1 bundles with fail-closed `delete_outcome='unknown'` default."""
     if not _is_nonempty_str(pair_id):
@@ -949,6 +955,33 @@ def evaluate_matched_pair(
                 origin = "unknown"
 
     struct_errors = flag_errors + reg_errs + e0 + ec + ed + cross_errs + origin_errs
+    if execution_record_valid is not None:
+        if not isinstance(execution_record_valid, bool):
+            struct_errors.append("execution_record_valid_not_bool")
+        elif execution_record_valid is False:
+            struct_errors.append("treatment_execution_record_invalid")
+    if execution_record_errors is not None:
+        if not isinstance(execution_record_errors, list) or any(not isinstance(e, str) for e in execution_record_errors):
+            struct_errors.append("execution_record_errors_malformed")
+        elif len(execution_record_errors) > 0 and execution_record_valid is not False:
+            struct_errors.append("execution_record_errors_contradict_valid_flag")
+    if reconciliation_required is not None:
+        if not isinstance(reconciliation_required, bool):
+            struct_errors.append("reconciliation_required_not_bool")
+        elif reconciliation_required is True and eff_delete_outcome in ("accepted", "rejected"):
+            struct_errors.append("reconciliation_required_contradicts_delete_outcome")
+    if evidence_binding_valid is not None:
+        if not isinstance(evidence_binding_valid, bool):
+            struct_errors.append("evidence_binding_valid_not_bool")
+        elif evidence_binding_valid is False:
+            struct_errors.append("evidence_binding_invalid")
+    if evidence_binding_errors is not None:
+        if not isinstance(evidence_binding_errors, list) or any(not isinstance(e, str) for e in evidence_binding_errors):
+            struct_errors.append("evidence_binding_errors_malformed")
+        elif len(evidence_binding_errors) > 0 and evidence_binding_valid is not False:
+            struct_errors.append("evidence_binding_errors_contradict_valid_flag")
+    if evidence_binding_summary is not None and not isinstance(evidence_binding_summary, Mapping):
+        struct_errors.append("evidence_binding_summary_malformed")
     if statistical_unit_meta is not None and not isinstance(statistical_unit_meta, Mapping):
         struct_errors.append("statistical_unit_meta_malformed")
 
@@ -1092,7 +1125,7 @@ def evaluate_matched_pair(
         },
     }
 
-    return {
+    out_record: dict[str, Any] = {
         "format": EVAL_FORMAT,
         "schema_version": EVAL_SCHEMA_VERSION,
         "internal_format_only": True,
@@ -1144,6 +1177,19 @@ def evaluate_matched_pair(
             "single_pilot_not_36_run_benchmark": True,
         },
     }
+    if execution_record_valid is not None:
+        out_record["execution_record_valid"] = execution_record_valid
+    if execution_record_errors is not None:
+        out_record["execution_record_errors"] = list(execution_record_errors)
+    if reconciliation_required is not None:
+        out_record["reconciliation_required"] = reconciliation_required
+    if evidence_binding_valid is not None:
+        out_record["evidence_binding_valid"] = evidence_binding_valid
+    if evidence_binding_errors is not None:
+        out_record["evidence_binding_errors"] = list(evidence_binding_errors)
+    if evidence_binding_summary is not None:
+        out_record["evidence_binding_summary"] = dict(evidence_binding_summary)
+    return out_record
 
 
 def _expected_overall_status(
@@ -1272,10 +1318,14 @@ def validate_evaluation_record(record: Any) -> tuple[bool, list[str]]:
             tol = timing.get("clock_tolerance_s")
             p_ver = timing.get("policy_schema_version")
             if p_ver == 2:
+                if not _is_nonempty_str(timing.get("policy_id")):
+                    errs.append("timing_matched_missing_policy_id")
                 num_tol = timing.get("numeric_consistency_tol_s")
                 sched_tol = timing.get("scheduling_tolerance_s")
                 if any(timing.get(fk) is not False for fk in ("control_window_exceeded", "treatment_window_exceeded", "control_scheduling_oversleep_exceeded", "treatment_scheduling_oversleep_exceeded")):
                     errs.append("timing_matched_contradicts_v2_window_flags")
+                if "action_deadline_exceeded" in timing and timing.get("action_deadline_exceeded") is not False:
+                    errs.append("timing_matched_contradicts_action_deadline_flag")
                 if (
                     not cal._is_finite_pos(num_tol)
                     or float(num_tol) > cal.MAX_NUMERIC_CONSISTENCY_TOL_S
@@ -1316,6 +1366,92 @@ def validate_evaluation_record(record: Any) -> tuple[bool, list[str]]:
         if isinstance(del_out, str) and del_out in VALID_DELETE_OUTCOMES:
             if tr_a is not (del_out == "accepted"):
                 errs.append("treatment_accepted_contradicts_delete_outcome")
+        if "execution_record_valid" in record:
+            erv = record.get("execution_record_valid")
+            if not isinstance(erv, bool):
+                errs.append("invalid_bool_field:execution_record_valid")
+            elif erv is False and (
+                ev_v
+                or attr
+                or st_el
+                or record.get("overall_status") == "valid_comparable"
+            ):
+                errs.append("execution_record_invalid_contradicts_eligibility")
+        if "execution_record_errors" in record:
+            ere = record.get("execution_record_errors")
+            if not isinstance(ere, list) or any(not isinstance(e, str) for e in ere):
+                errs.append("execution_record_errors_malformed")
+            elif len(ere) > 0 and record.get("execution_record_valid") is not False:
+                errs.append("execution_record_errors_contradict_valid_flag")
+        if "reconciliation_required" in record:
+            req_r = record.get("reconciliation_required")
+            if not isinstance(req_r, bool):
+                errs.append("invalid_bool_field:reconciliation_required")
+            elif req_r is True:
+                if attr or st_el or record.get("overall_status") == "valid_comparable":
+                    errs.append("reconciliation_required_contradicts_eligibility")
+                if del_out in ("accepted", "rejected") and ev_v:
+                    errs.append("reconciliation_required_contradicts_delete_outcome")
+            elif del_out in ("uncertain", "partial_ambiguous"):
+                errs.append("reconciliation_false_contradicts_ambiguous_delete_outcome")
+        if "evidence_binding_valid" in record:
+            ebv = record.get("evidence_binding_valid")
+            if not isinstance(ebv, bool):
+                errs.append("invalid_bool_field:evidence_binding_valid")
+            elif ebv is False and (
+                ev_v
+                or attr
+                or st_el
+                or record.get("overall_status") == "valid_comparable"
+            ):
+                errs.append("evidence_binding_invalid_contradicts_eligibility")
+        if "evidence_binding_errors" in record:
+            ebe = record.get("evidence_binding_errors")
+            if not isinstance(ebe, list) or any(not isinstance(e, str) for e in ebe):
+                errs.append("evidence_binding_errors_malformed")
+            elif len(ebe) > 0 and record.get("evidence_binding_valid") is not False:
+                errs.append("evidence_binding_errors_contradict_valid_flag")
+        if "evidence_binding_summary" in record:
+            ebs = record.get("evidence_binding_summary")
+            if not isinstance(ebs, Mapping):
+                errs.append("evidence_binding_summary_malformed")
+            elif isinstance(unit, Mapping):
+                if ebs.get("pair_id") != pid:
+                    errs.append("evidence_binding_summary_pair_id_mismatch")
+                c_exec = ebs.get("control_execution_run_id")
+                t_exec = ebs.get("treatment_execution_run_id")
+                if _is_nonempty_str(c_exec) and _is_nonempty_str(t_exec) and c_exec == t_exec:
+                    errs.append("evidence_binding_summary_duplicate_execution_id")
+                if record.get("evidence_binding_valid") is True:
+                    runs_m = unit.get("run_ids") if isinstance(unit.get("run_ids"), Mapping) else {}
+                    snaps_m = unit.get("snapshot_ids") if isinstance(unit.get("snapshot_ids"), Mapping) else {}
+                    for bkey, ukey in (
+                        ("t0_scan_run_id", "t0"),
+                        ("control_scan_run_id", "c1"),
+                        ("treatment_scan_run_id", "d1"),
+                    ):
+                        if _is_nonempty_str(ebs.get(bkey)) and ebs.get(bkey) != runs_m.get(ukey):
+                            errs.append(f"evidence_binding_summary_run_id_mismatch:{bkey}")
+                    for bkey, ukey in (
+                        ("t0_snapshot_id", "t0"),
+                        ("control_snapshot_id", "c1"),
+                        ("treatment_snapshot_id", "d1"),
+                    ):
+                        if ebs.get(bkey) is not None and ebs.get(bkey) != snaps_m.get(ukey):
+                            errs.append(f"evidence_binding_summary_snapshot_mismatch:{bkey}")
+                    if isinstance(timing, Mapping) and _is_nonempty_str(ebs.get("timing_policy_id")):
+                        if timing.get("policy_schema_version") == 2 and ebs.get("timing_policy_id") != timing.get("policy_id"):
+                            errs.append("evidence_binding_summary_policy_id_mismatch")
+                    for bkey, ukey in (
+                        ("expected_replicate_id", "replicate_id"),
+                        ("expected_evidence_bundle_id", "evidence_bundle_id"),
+                    ):
+                        if ebs.get(bkey) is not None and ebs.get(bkey) != unit.get(ukey):
+                            errs.append(f"evidence_binding_summary_unit_mismatch:{ukey}")
+                if record.get("evidence_binding_valid") is not True and (
+                    ev_v and attr and st_el and record.get("overall_status") == "valid_comparable"
+                ):
+                    errs.append("evidence_binding_summary_without_valid_flag")
         if contam and ev_v:
             errs.append("evidence_valid_contradicts_contamination")
         if contam and "negative_control_contaminated" not in inv_reasons:

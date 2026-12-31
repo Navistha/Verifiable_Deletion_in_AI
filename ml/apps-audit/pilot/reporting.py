@@ -178,6 +178,7 @@ def aggregate_evaluations(
     seen_run_ids: set[str] = set()
     seen_obs_ids: set[str] = set()
     seen_d1_inst_ids: set[str] = set()
+    seen_treatment_exec_ids: set[str] = set()
     seen_replicates: set[tuple[str, str, str, str, str]] = set()
     d1_snap_to_instances: dict[str, list[str | None]] = {}
 
@@ -269,6 +270,11 @@ def aggregate_evaluations(
         if d1_inst is not None and d1_inst in seen_d1_inst_ids:
             rejected.append({"index": idx, "pair_id": pid, "reason": "reused_d1_branch_instance_pseudoreplication"})
             continue
+        eb_sum = item.get("evidence_binding_summary")
+        t_exec_id = eb_sum.get("treatment_execution_run_id") if isinstance(eb_sum, Mapping) and _is_nonempty_str(eb_sum.get("treatment_execution_run_id")) else None
+        if t_exec_id is not None and t_exec_id in seen_treatment_exec_ids:
+            rejected.append({"index": idx, "pair_id": pid, "reason": "reused_treatment_execution_run_id_pseudoreplication"})
+            continue
         d1_snap_to_instances.setdefault(str(snaps["d1"]), []).append(d1_inst)
 
         seen_pair_ids.add(pid)
@@ -277,6 +283,8 @@ def aggregate_evaluations(
         seen_obs_ids.update(obs_vals)
         if d1_inst is not None:
             seen_d1_inst_ids.add(d1_inst)
+        if t_exec_id is not None:
+            seen_treatment_exec_ids.add(t_exec_id)
         seen_replicates.add(rep_key)
         accepted.append((item, eff_origin))
 
@@ -331,6 +339,9 @@ def aggregate_evaluations(
             and ev.get("control_valid") is True
             and ev.get("pair_valid_for_attribution") is True
             and ev.get("treatment_accepted") is True
+            and ev.get("execution_record_valid") is not False
+            and ev.get("evidence_binding_valid") is not False
+            and ev.get("reconciliation_required") is not True
             and not ev.get("contaminated")
             and st == "valid_comparable"
         ):

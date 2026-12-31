@@ -50,6 +50,9 @@ def _is_hex64(value: Any) -> bool:
     return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
 
 
+EVALUATION_RULE_REVISION = "v2.1-strict-action-deadline"
+
+
 def _extract_policy_schema_version(timing: Any) -> int | None:
     if not isinstance(timing, Mapping):
         return None
@@ -488,10 +491,19 @@ def _check_branch_timing_coherence(
         if abs((t_stop - t_re) - settle) > numeric_tol:
             errs.append("treatment_settle_inconsistent_with_req_end")
         target_stop = max(t_deadline, t_re + t_settle_min_s)
-        expected_exceeded = (t_re + t_settle_min_s) > (t_deadline + sched_tol)
+        # Prospective v2.1 rule: scheduling tolerance covers OS wake overshoot ONLY and
+        # MUST NOT silently extend the predeclared action-completion horizon
+        # (t_req_end + t_settle_min_s <= t_deadline + numeric_tol).
+        expected_exceeded = (t_re + t_settle_min_s) > (t_deadline + numeric_tol)
         if exceeded != expected_exceeded:
             errs.append("treatment_window_exceeded_flag_contradicts_timestamps")
         expected_oversleep = (t_stop - target_stop) > sched_tol
+        if policy_version == 2 and "action_deadline_exceeded" in timing:
+            raw_ade = timing["action_deadline_exceeded"]
+            if not isinstance(raw_ade, bool):
+                errs.append("treatment_action_deadline_exceeded_not_bool")
+            elif raw_ade != expected_exceeded:
+                errs.append("treatment_action_deadline_flag_contradicts_timestamps")
 
     if policy_version == 2:
         raw_over = timing["scheduling_oversleep_exceeded"]
@@ -719,12 +731,14 @@ def assess_timing_comparability(
         out.update({
             "policy_schema_version": eff_policy_ver,
             "policy_id": eff_policy_id,
+            "evaluation_rule_revision": EVALUATION_RULE_REVISION,
             "numeric_consistency_tol_s": eff_num_tol,
             "scheduling_tolerance_s": eff_sched_tol,
             "control_scheduling_deviation_s": c_dev,
             "treatment_scheduling_deviation_s": d_dev,
             "control_window_exceeded": c_exc,
             "treatment_window_exceeded": d_exc,
+            "action_deadline_exceeded": d_exc,
             "control_scheduling_oversleep_exceeded": c_over,
             "treatment_scheduling_oversleep_exceeded": d_over,
         })

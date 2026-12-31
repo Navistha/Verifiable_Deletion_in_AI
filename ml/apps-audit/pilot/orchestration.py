@@ -431,7 +431,10 @@ def run_simulated_pilot(
     _step(next_action_state, f"simulated_delete:{resp.kind}")
 
     target_stop = max(d_deadline, d_req_end + float(t_settle_min_s))
-    window_exceeded = (d_req_end + float(t_settle_min_s)) > (d_deadline + sched_tol_s)
+    # Prospective v2.1 rule: action-completion deadline checked against numeric tolerance,
+    # NEVER widened by scheduling_tolerance_s (which covers OS wake overshoot only).
+    action_deadline_exceeded = (d_req_end + float(t_settle_min_s)) > (d_deadline + num_tol_s)
+    window_exceeded = action_deadline_exceeded
     clk.advance(max(0.0, target_stop - clk()))
     d_stop = clk()
     d_settle = round(d_stop - d_req_end, 4)
@@ -455,6 +458,7 @@ def run_simulated_pilot(
                 "numeric_consistency_tol_s": num_tol_s,
                 "scheduling_tolerance_s": sched_tol_s,
                 "scheduling_deviation_s": round(d_stop - target_stop, 6),
+                "action_deadline_exceeded": action_deadline_exceeded,
                 "scheduling_oversleep_exceeded": (d_stop - target_stop) > sched_tol_s,
             }
             if policy_ver == 2

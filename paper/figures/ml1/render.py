@@ -574,6 +574,81 @@ def clock_jitter_plot() -> None:
           note_size=12.4)
 
 
+def t0_c1_c2_consistency_plot() -> None:
+    """Plot T0 vs descriptive C1 (v1) vs candidate C2 (v2) physical vs logical target counts."""
+    comp_csv = OUT.parents[2] / "experiments/ml1/open-webui-p05f-r3-control-002/t0-c1-c2-comparison.csv"
+    with comp_csv.open("r", encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+
+    def _triple(artifact: str, metric: str, kind: str) -> tuple[str, str, str]:
+        r = next(x for x in rows if x["artifact"] == artifact and x["metric"] == metric and x["canary_kind"] == kind)
+        return r["t0_value"], r["c1_value_descriptive_v1"], r["c2_value_candidate_v2"]
+
+    groups = [
+        ("webui.db\n(main raw)", *[int(x) for x in _triple("webui.db", "physical_occurrences", "target")], AMBER),
+        ("webui.db-wal\n(WAL raw)", *[int(x) for x in _triple("webui.db-wal", "physical_occurrences", "target")], BLUE),
+        ("webui_db\n(comb. raw)", *[int(x) for x in _triple("webui_db_combined", "physical_occurrences", "target")], "#6d597a"),
+        ("webui_db\n(logical)", *[int(x) for x in _triple("webui.db_logical_file_data", "logical_records", "target")], GREEN),
+        ("vector_db\n(comb. raw)", *[int(x) for x in _triple("vector_db_combined", "physical_occurrences", "target")], "#4c6a82"),
+        ("vector_db\n(logical 3)", *[int(x) for x in _triple("chroma_3_sqlite_storages", "logical_records", "target")], GREEN),
+    ]
+    scale_max = 12.0
+    y_top, chart_h = 185, 250
+    y_base = y_top + chart_h
+
+    body = [
+        label(42, 130, "Target marker counts across T0, descriptive C1 (v1), and candidate C2 (v2) — 0 DELETE", 15.8, INK, 700, "start"),
+        label(42, 152, "Light = T0   |   Mid-hatched/outline = C1 (descriptive, timing-excluded)   |   Solid dark = C2 (matched-control candidate)", 11.4, MUTED, 400, "start"),
+    ]
+    for tick in (0, 2, 4, 6, 8, 10, 12):
+        yy = y_base - (tick / scale_max) * chart_h
+        body.append(f'<line x1="78" y1="{yy:.1f}" x2="950" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(68, yy + 5, str(tick), 13, MUTED, 400, "end"))
+
+    slot_w = 840 / len(groups)
+    bw = 26
+    gap = 4
+    for i, (gname, v0, v1, v2, col) in enumerate(groups):
+        cx = 96 + slot_w * i + slot_w / 2
+        x0 = cx - 1.5 * bw - gap
+        x1 = cx - 0.5 * bw
+        x2 = cx + 0.5 * bw + gap
+        for xv, val, fill_op, stroke_w, dash in (
+            (x0, v0, 0.28, 1.2, ""),
+            (x1, v1, 0.58, 1.5, ' stroke-dasharray="3,2"'),
+            (x2, v2, 1.0, 0.0, ""),
+        ):
+            hh = (val / scale_max) * chart_h
+            stroke_attr = f' stroke="{col}" stroke-width="{stroke_w}"{dash}' if stroke_w > 0 else ""
+            body += [
+                f'<rect x="{xv:.1f}" y="{y_base - hh:.1f}" width="{bw}" height="{hh:.1f}" rx="3" fill="{col}" fill-opacity="{fill_op}"{stroke_attr}/>',
+                label(xv + bw / 2, y_base - hh - 7, str(val), 11.2, INK, 700),
+            ]
+        line1, line2 = gname.split("\n")
+        body += [
+            label(cx, y_base + 22, line1, 11.4, INK, 700),
+            label(cx, y_base + 38, line2, 10.4, MUTED, 400),
+        ]
+
+    wt0, wc1, wc2 = _triple("webui.db-wal", "file_bytes", "all")
+    summary_y = 500
+    body += [
+        box(42, summary_y, 916, 54, "#f4f7f9"),
+        label(500, summary_y + 21,
+              f"0 DELETE: webui.db-wal {int(wt0):,} -> {int(wc1):,} (C1) / {int(wc2):,} (C2) B | C1==C2 byte-identical webui.db & chroma.sqlite3",
+              12.8, INK, 700),
+        label(500, summary_y + 42,
+              "Cache 83/83 SHA-256 identical T0==C1==C2 | Sequential runs on same host/VM/baseline (NOT statistically independent replicates); NOT deletion.",
+              11.0, MUTED, 400),
+    ]
+    write("p05f-r3-t0-c1-c2-consistency.svg",
+          "Non-deletion control consistency (T0 vs C1 vs C2)",
+          "TWO SEQUENTIAL CONTROLS (0 DELETE)   /   OPEN WEBUI 0.13.5",
+          body,
+          "Source: open-webui-p05f-r3-control-002/t0-c1-c2-comparison.csv. C1 stays descriptive (v1 excluded); C2 is v2 matched-control candidate.",
+          note_size=12.4)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
@@ -581,6 +656,7 @@ if __name__ == "__main__":
     fresh_calibration_plot()
     control_relocation_plot()
     clock_jitter_plot()
+    t0_c1_c2_consistency_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],
