@@ -1090,5 +1090,462 @@ class TestPart1To4CacheCompletenessSyntheticAndRehearsal(unittest.TestCase):
             self.assertEqual(ctx_mm.exception.code, "derived_cache_summary_mismatch")
 
 
+class TestPart2MarkerReconciliationAndRegistryBinding(unittest.TestCase):
+    """Comprehensive regression suite covering all 9 marker reconciliation & registry-binding cases."""
+
+    def _build_derived_env(self, root: Path) -> dict[str, Any]:
+        import cache_inventory as ci
+        import test_cache_inventory as tci
+
+        canaries_dir = HERE.parent / "canaries"
+        sys.path.insert(0, str(canaries_dir))
+        try:
+            import registry as reg_mod
+            reg_dir = root / "reg"
+            reg_dir.mkdir(mode=0o700)
+            reg_path = reg_dir / "pilot-reg.json"
+            reg_mod.create_registry(reg_dir, "pilot-reg", seed=20261231, targets=1, retained=1, negative_controls=1)
+        finally:
+            sys.path.remove(str(canaries_dir))
+        reg_bytes = reg_path.read_bytes()
+        reg_doc = json.loads(reg_bytes.decode("utf-8"))
+        reg_file_sha = _sha256_bytes(reg_bytes)
+        reg_canon_sha = ci._canonical_registry_records_sha256(reg_doc)
+        target_marker = next(r["marker"] for r in reg_doc["records"] if r["kind"] == "target")
+        neg_marker = next(r["marker"] for r in reg_doc["records"] if r["kind"] == "negative_control")
+
+        base_payload = b"clean synth model bytes"
+        base_tar_p = root / "base.tar"
+        base_sha, _ = tci._build_tar(base_tar_p, [
+            {"name": "cache", "type": "dir"},
+            {"name": "cache/w.bin", "type": "file", "data": base_payload},
+        ])
+        base_tar_bytes = base_tar_p.read_bytes()
+
+        env = _build_synth_measured_env(root, historical_cache_summary=True, archive_bytes=base_tar_bytes)
+        return {
+            "env": env,
+            "reg_path": reg_path,
+            "reg_file_sha": reg_file_sha,
+            "reg_canon_sha": reg_canon_sha,
+            "target_marker": target_marker,
+            "neg_marker": neg_marker,
+            "base_tar_bytes": base_tar_bytes,
+            "base_tar_sha": base_sha,
+            "base_payload_len": len(base_payload),
+        }
+
+    def _make_pair_with_marker_docs(
+        self,
+        root: Path,
+        *,
+        hist_by_role: dict[str, dict[str, Any]],
+        der_overrides_by_role: dict[str, dict[str, Any]] | None = None,
+        marker_scan_performed: bool = True,
+    ) -> tuple[me.MeasuredPairSpec, dict[str, Any]]:
+        import cache_inventory as ci
+        import test_cache_inventory as tci
+
+        payload = b"synth model weight payload"
+        tar_p = root / "vol.tar"
+        tar_sha, _ = tci._build_tar(tar_p, [
+            {"name": "cache", "type": "dir"},
+            {"name": "cache/w.bin", "type": "file", "data": payload},
+        ])
+        tar_bytes = tar_p.read_bytes()
+        env = _build_synth_measured_env(root, historical_cache_summary=True, archive_bytes=tar_bytes)
+        spec = env["spec"]
+        der_overrides_by_role = der_overrides_by_role or {}
+
+        derived_dir = root / "derived-markers"
+        derived_dir.mkdir(mode=0o700)
+        rel_names: list[str] = []
+        for role, brole in (("t0", "baseline_t0"), ("control", "control"), ("treatment", "treatment")):
+            src = getattr(spec, role)
+            inv = ci.build_cache_inventory_from_archive(
+                tar_path=src.parent_dir / src.large_archive_rel,
+                expected_archive_sha256=tar_sha,
+                source_role=brole,
+                source_run_id=f"run-{role}",
+                source_archive_label="full-volume.tar",
+                derivation_mode="retrospective_archive_derivation",
+                derived_utc="2026-12-31T10:00:00Z",
+                expected_counts={"files_count": 1, "symlinks_count": 0, "total_bytes": len(payload)},
+            )
+            if marker_scan_performed:
+                inv.update({
+                    "marker_scan_performed": True,
+                    "status": "clean",
+                    "marker_hits": 0,
+                    "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0},
+                    "negative_control_clean": True,
+                    "registry_file_sha256": spec.expected_registry_file_sha256,
+                    "registry_canonical_sha256": spec.expected_registry_canonical_sha256,
+                    "scanner_code_sha256": ci._scanner_code_sha256(),
+                    "scanner_module_name": ci.SCANNER_MODULE_NAME,
+                    "excluded_areas": [],
+                })
+            if role in der_overrides_by_role:
+                inv.update(der_overrides_by_role[role])
+            rname = f"{role}-inv.json"
+            _write_json(derived_dir / rname, inv)
+            rel_names.append(rname)
+        dmsha = _write_manifest(derived_dir, rel_names)
+
+        for role in ("t0", "control", "treatment"):
+            base_h = {"files_count": 1, "symlinks_count": 0, "total_bytes": len(payload)}
+            base_h.update(hist_by_role[role])
+            spec = _update_cache_and_rebind(
+                spec, role,
+                lambda d, bh=base_h: (d.clear(), d.update(bh)),
+            )
+            cur = getattr(spec, role)
+            new_cur = me.VerifiedBranchSource(**{
+                **cur.__dict__,
+                "derived_cache": me.DerivedCacheSource(
+                    derived_dir=derived_dir,
+                    expected_manifest_sha256=dmsha,
+                    inventory_rel=f"{role}-inv.json",
+                ),
+            })
+            spec = me.MeasuredPairSpec(**{**spec.__dict__, role: new_cur})
+        return spec, env
+
+    def test_case1_historical_contaminated_vs_clean_rescan_blocked_and_preserved(self) -> None:
+        # Subcase 1a: Historical target hit (negative_control_clean=True) vs clean derived -> disagreement, H1 n=0.
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            dirty_target_h = {
+                "status": "contaminated",
+                "marker_hits": 1,
+                "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 1},
+                "negative_control_clean": True,
+            }
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": dirty_target_h, "treatment": clean_h},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertNotEqual(ev_out["overall_status"], "valid_comparable")
+            self.assertEqual(ev_out["overall_status"], "partially_inconclusive")
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+            cc = ev_out["cache_comparison"]
+            self.assertEqual(cc["c1_marker_reconciliation"], "disagreement")
+            self.assertEqual(cc["c1_status"], "inconclusive")
+            self.assertEqual(cc["marker_observations"]["c1"]["historical"]["marker_hits"], 1)
+            self.assertEqual(cc["marker_observations"]["c1"]["derived"]["marker_hits"], 0)
+            # Descriptive contrast remains available!
+            self.assertIn("C1_vs_D1", ev_out["contrasts"])
+
+        # Subcase 1b: Historical untyped contamination (no raw_hits_by_kind) vs clean derived -> neg-control precedence!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            untyped_h = {"status": "contaminated", "marker_hits": 1}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": untyped_h, "treatment": clean_h},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "contaminated")
+            self.assertTrue(ev_out["contaminated"])
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["c1_marker_reconciliation"], "contaminated_negative_control")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+    def test_case2_historical_clean_vs_contaminated_rescan_blocked_and_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+                der_overrides_by_role={
+                    "treatment": {
+                        "status": "contaminated",
+                        "marker_hits": 1,
+                        "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 1},
+                        "negative_control_clean": True,
+                    }
+                },
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "partially_inconclusive")
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["d1_marker_reconciliation"], "disagreement")
+            self.assertEqual(ev_out["cache_comparison"]["marker_observations"]["d1"]["historical"]["marker_hits"], 0)
+            self.assertEqual(ev_out["cache_comparison"]["marker_observations"]["d1"]["derived"]["marker_hits"], 1)
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+    def test_case3_and_case4_matching_clean_and_matching_positive(self) -> None:
+        # Case 3: Matching clean observations -> matched_clean, eligible, H1 k=1, n=1!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            self.assertTrue(res["evaluation_record_valid"], res["evaluation_record_errors"])
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "valid_comparable")
+            self.assertTrue(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["t0_marker_reconciliation"], "matched_clean")
+            self.assertEqual(ev_out["cache_comparison"]["c1_marker_reconciliation"], "matched_clean")
+            self.assertEqual(ev_out["cache_comparison"]["d1_marker_reconciliation"], "matched_clean")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["k"], 1)
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 1)
+            self.assertEqual(res["measured_verification"]["warnings"], [])
+
+        # Case 4: Matching positive observations (target=1 on both sides) -> matched_positive, contaminated, H1 n=0.
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            pos_h = {
+                "status": "contaminated",
+                "marker_hits": 1,
+                "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 1},
+                "negative_control_clean": True,
+            }
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": pos_h},
+                der_overrides_by_role={"treatment": dict(pos_h)},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "contaminated")
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["d1_marker_reconciliation"], "matched_positive")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+    def test_case5_missing_or_incomplete_historical_not_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            inc_h = {"status": "inconclusive", "marker_hits": None}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": inc_h, "control": clean_h, "treatment": clean_h},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "partially_inconclusive")
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["t0_marker_reconciliation"], "incomplete_historical")
+            self.assertIsNone(ev_out["cache_comparison"]["marker_observations"]["t0"]["historical"]["marker_hits"])
+            self.assertEqual(ev_out["cache_comparison"]["marker_observations"]["t0"]["derived"]["marker_hits"], 0)
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+    def test_case6_and_case7_registry_substitution_and_missing_provenance(self) -> None:
+        # Case 6: Different valid registry substituted in derived JSON -> refused!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+                der_overrides_by_role={
+                    "control": {"registry_canonical_sha256": "f" * 64},
+                },
+            )
+            with self.assertRaises(me.MeasuredEvidenceError) as ctx:
+                me.load_and_evaluate_measured_pair(spec)
+            self.assertEqual(ctx.exception.code, "derived_cache_inventory_invalid")
+
+        # Case 7a: Missing registry provenance inside derived JSON -> refused!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+                der_overrides_by_role={
+                    "control": {"registry_file_sha256": None},
+                },
+            )
+            with self.assertRaises(me.MeasuredEvidenceError) as ctx:
+                me.load_and_evaluate_measured_pair(spec)
+            self.assertEqual(ctx.exception.code, "derived_cache_inventory_invalid")
+
+        # Case 7b: Standalone load_verified_branch_evidence() without registry pins refuses marker-scanned derived cache!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+            )
+            with self.assertRaises(me.MeasuredEvidenceError) as ctx_pub:
+                me.load_verified_branch_evidence(spec.control)
+            self.assertEqual(ctx_pub.exception.code, "derived_cache_registry_provenance_missing")
+
+            # Passing exact registry pins succeeds and returns deep-immutable reconciled views!
+            loaded = me.load_verified_branch_evidence(
+                spec.control,
+                expected_registry_file_sha256=spec.expected_registry_file_sha256,
+                expected_registry_canonical_sha256=spec.expected_registry_canonical_sha256,
+            )
+            self.assertEqual(loaded["bundle"]["cache_audit"]["marker_observation_reconciliation"], "matched_clean")
+
+    def test_case8_negative_control_contamination_precedence_and_case9_sum_mismatch(self) -> None:
+        # Case 8a: Historical negative_control=1 vs derived clean=0 -> contaminated_negative_control!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            neg_h = {
+                "status": "contaminated",
+                "marker_hits": 1,
+                "raw_hits_by_kind": {"negative_control": 1, "retained": 0, "target": 0},
+                "negative_control_clean": False,
+            }
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": neg_h, "treatment": clean_h},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "contaminated")
+            self.assertTrue(ev_out["contaminated"])
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["c1_marker_reconciliation"], "contaminated_negative_control")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+        # Case 8b: Derived negative_control=1 vs historical clean=0 -> contaminated_negative_control!
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+                der_overrides_by_role={
+                    "t0": {
+                        "status": "contaminated",
+                        "marker_hits": 1,
+                        "raw_hits_by_kind": {"negative_control": 1, "retained": 0, "target": 0},
+                        "negative_control_clean": False,
+                    }
+                },
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "contaminated")
+            self.assertTrue(ev_out["contaminated"])
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["t0_marker_reconciliation"], "contaminated_negative_control")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+        # Case 9: Contradictory raw_hits_by_kind sum vs aggregate marker_hits refused in BOTH loader and evaluator!
+        import evaluation as ev
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            bad_h = {
+                "status": "contaminated",
+                "marker_hits": 1,
+                "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 2},
+                "negative_control_clean": True,
+            }
+            spec, env = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": bad_h, "treatment": clean_h},
+            )
+            with self.assertRaises(me.MeasuredEvidenceError) as ctx_h:
+                me.load_and_evaluate_measured_pair(spec)
+            self.assertEqual(ctx_h.exception.code, "cache_audit_raw_hits_sum_mismatch")
+
+            # Direct evaluation.evaluate_matched_pair() rejects sum mismatch too.
+            bad_c = copy.deepcopy(env["c_b"])
+            bad_c["cache_audit"] = {
+                "status": "contaminated",
+                "marker_hits": 1,
+                "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 2},
+                "files_sha256": {},
+                "symlinks": {},
+                "files_count": 0,
+                "symlinks_count": 0,
+            }
+            direct = ev.evaluate_matched_pair(
+                "pair-sum-bad", env["t0_b"], bad_c, env["d_b"],
+                t0_qualified=True, source_immutability_ok=True, clones_verified=True,
+                delete_outcome="accepted",
+            )
+            self.assertFalse(direct["evidence_valid"])
+            self.assertIn("c1_cache_raw_hits_sum_mismatch", direct["structural_errors"])
+            self.assertFalse(direct["statistically_eligible"])
+
+    def test_methodology_or_coverage_difference_and_tampered_reconciliation_validator(self) -> None:
+        import evaluation as ev
+        import reporting as rep
+
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+                der_overrides_by_role={"control": {"excluded_areas": ["cache/tmp"]}},
+            )
+            res = me.load_and_evaluate_measured_pair(spec)
+            ev_out = res["evaluation"]
+            self.assertEqual(ev_out["overall_status"], "partially_inconclusive")
+            self.assertFalse(ev_out["statistically_eligible"])
+            self.assertEqual(ev_out["cache_comparison"]["c1_marker_reconciliation"], "methodology_or_coverage_difference")
+            self.assertEqual(res["reporting_summary"]["binary_summaries"]["H1_logical_db_removal"]["n"], 0)
+
+        # Tampering marker_reconciliation inside evaluation record is caught by validate_evaluation_record().
+        with tempfile.TemporaryDirectory() as td:
+            clean_h = {"status": "clean", "marker_hits": 0, "raw_hits_by_kind": {"negative_control": 0, "retained": 0, "target": 0}}
+            spec, _ = self._make_pair_with_marker_docs(
+                Path(td),
+                hist_by_role={"t0": clean_h, "control": clean_h, "treatment": clean_h},
+            )
+            rec = copy.deepcopy(me.load_and_evaluate_measured_pair(spec)["evaluation"])
+            rec["cache_comparison"]["t0_marker_reconciliation"] = "disagreement"
+            ok_v, errs_v = ev.validate_evaluation_record(rec)
+            self.assertFalse(ok_v)
+            self.assertIn("statistically_eligible_contradicts_marker_reconciliation:t0_marker_reconciliation", errs_v)
+            agg = rep.aggregate_evaluations([rec])
+            self.assertEqual(agg["independent_run_units_accepted"], 0)
+
+    def test_real_stream_marker_scan_and_standalone_branch_loader(self) -> None:
+        """End-to-end streaming archive marker scan with real v1 registry into load_verified_branch_evidence()."""
+        import cache_inventory as ci
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            fx = self._build_derived_env(root)
+            spec = fx["env"]["spec"]
+            # Rescan clean tar with real v1 registry and verify zero marker leakage + registry binding.
+            inv = ci.build_cache_inventory_from_archive(
+                tar_path=spec.t0.parent_dir / spec.t0.large_archive_rel,
+                expected_archive_sha256=fx["base_tar_sha"],
+                source_role="baseline_t0",
+                source_run_id="r-t0",
+                source_archive_label="full-volume.tar",
+                derivation_mode="retrospective_archive_derivation",
+                derived_utc="2026-12-31T10:00:00Z",
+                expected_counts={"files_count": 1, "symlinks_count": 0, "total_bytes": fx["base_payload_len"]},
+                marker_scan_registry_path=fx["reg_path"],
+                expected_registry_file_sha256=fx["reg_file_sha"],
+                expected_registry_canonical_sha256=fx["reg_canon_sha"],
+            )
+            self.assertNotIn(fx["target_marker"], json.dumps(inv))
+            self.assertNotIn(fx["neg_marker"], json.dumps(inv))
+            ddir = root / "d-real"
+            ddir.mkdir(mode=0o700)
+            _write_json(ddir / "t0-inv.json", inv)
+            dmsha = _write_manifest(ddir, ["t0-inv.json"])
+            spec_t0 = _update_cache_and_rebind(
+                spec, "t0",
+                lambda d: (d.clear(), d.update({"status": "clean", "marker_hits": 0, "files_count": 1, "symlinks_count": 0, "total_bytes": fx["base_payload_len"]})),
+            ).t0
+            src_t0 = me.VerifiedBranchSource(**{
+                **spec_t0.__dict__,
+                "derived_cache": me.DerivedCacheSource(derived_dir=ddir, expected_manifest_sha256=dmsha, inventory_rel="t0-inv.json"),
+            })
+            loaded = me.load_verified_branch_evidence(
+                src_t0,
+                expected_registry_file_sha256=fx["reg_file_sha"],
+                expected_registry_canonical_sha256=fx["reg_canon_sha"],
+            )
+            self.assertEqual(loaded["bundle"]["cache_audit"]["marker_observation_reconciliation"], "matched_clean")
+            self.assertEqual(loaded["bundle"]["cache_audit"]["registry_file_sha256"], fx["reg_file_sha"])
+            self.assertEqual(loaded["bundle"]["cache_audit"]["registry_canonical_sha256"], fx["reg_canon_sha"])
+
+
 if __name__ == "__main__":
     unittest.main()

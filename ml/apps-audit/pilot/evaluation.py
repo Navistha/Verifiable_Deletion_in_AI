@@ -51,6 +51,19 @@ _SNAPSHOT_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 _HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
 _VALID_ORIGINS = frozenset({"synthetic", "measured", "mixed", "unknown"})
 _ALLOWED_DOWNGRADE_OVERRIDES = frozenset({"synthetic", "unknown"})
+VALID_MARKER_RECONCILIATIONS = frozenset({
+    "matched_clean",
+    "matched_positive",
+    "disagreement",
+    "incomplete_historical",
+    "derived_not_scanned_markers_from_historical",
+    "methodology_or_coverage_difference",
+    "contaminated_negative_control",
+})
+ELIGIBLE_MARKER_RECONCILIATIONS = frozenset({
+    "matched_clean",
+    "derived_not_scanned_markers_from_historical",
+})
 
 
 def _is_nonneg_int(val: Any) -> bool:
@@ -408,9 +421,28 @@ def _index_bundle(bundle: Any, label: str) -> tuple[dict[str, Any], list[str]]:
                 errs.append(f"{label}_cache_raw_hits_by_kind_malformed")
             else:
                 rhbk_neg_pos = int(rhbk.get("negative_control", 0)) > 0
-                rhbk_any_pos = sum(int(rv) for rv in rhbk.values()) > 0
+                rhbk_total = sum(int(rv) for rv in rhbk.values())
+                rhbk_any_pos = rhbk_total > 0
+                if cache_hits is not None and rhbk_total != int(cache_hits):
+                    errs.append(f"{label}_cache_raw_hits_sum_mismatch")
                 if rhbk_any_pos and raw_c_status == "clean":
                     errs.append(f"{label}_cache_status_contradicts_raw_hits")
+
+        neg_clean_flag = cache_audit.get("negative_control_clean")
+        if neg_clean_flag is not None:
+            if not isinstance(neg_clean_flag, bool):
+                errs.append(f"{label}_cache_negative_control_clean_malformed")
+            elif neg_clean_flag is True and rhbk_neg_pos:
+                errs.append(f"{label}_cache_negative_control_clean_contradiction")
+            elif neg_clean_flag is False and raw_c_status == "clean":
+                errs.append(f"{label}_cache_status_contradicts_negative_control_clean")
+
+        marker_recon = cache_audit.get("marker_observation_reconciliation")
+        if marker_recon is not None and (not isinstance(marker_recon, str) or marker_recon not in VALID_MARKER_RECONCILIATIONS):
+            errs.append(f"{label}_cache_marker_reconciliation_invalid")
+            marker_recon = None
+        if marker_recon == "contaminated_negative_control" and neg_clean_flag is True:
+            errs.append(f"{label}_cache_negative_control_clean_contradiction")
 
         # Validate declared count fields (strict non-negative ints when present).
         declared_fc: int | None = None
@@ -531,12 +563,37 @@ def _index_bundle(bundle: Any, label: str) -> tuple[dict[str, Any], list[str]]:
             and not audit_anomaly_pos
         )
 
-        if raw_c_status == "contaminated" or (_is_nonneg_int(cache_hits) and cache_hits > 0) or rhbk_neg_pos or rhbk_any_pos:
-            if raw_c_status == "contaminated" or (_is_nonneg_int(cache_hits) and cache_hits > 0) or rhbk_neg_pos:
+        if (
+            marker_recon == "contaminated_negative_control"
+            or neg_clean_flag is False
+            or raw_c_status == "contaminated"
+            or (_is_nonneg_int(cache_hits) and cache_hits > 0)
+            or rhbk_neg_pos
+            or rhbk_any_pos
+        ):
+            if (
+                marker_recon in ("contaminated_negative_control", "matched_positive")
+                or neg_clean_flag is False
+                or raw_c_status == "contaminated"
+                or (_is_nonneg_int(cache_hits) and cache_hits > 0)
+                or rhbk_neg_pos
+            ):
                 contaminated = True
             if raw_c_status == "clean" and (_is_nonneg_int(cache_hits) and cache_hits > 0):
                 errs.append(f"{label}_cache_clean_contradicts_marker_hits")
-            cache_status = "contaminated" if (raw_c_status == "contaminated" or rhbk_neg_pos or (_is_nonneg_int(cache_hits) and cache_hits > 0)) else "inconclusive"
+            cache_status = (
+                "contaminated"
+                if (
+                    marker_recon in ("contaminated_negative_control", "matched_positive")
+                    or neg_clean_flag is False
+                    or raw_c_status == "contaminated"
+                    or rhbk_neg_pos
+                    or (_is_nonneg_int(cache_hits) and cache_hits > 0)
+                )
+                else "inconclusive"
+            )
+        elif marker_recon in ("disagreement", "incomplete_historical", "methodology_or_coverage_difference"):
+            cache_status = "inconclusive"
         elif raw_c_status == "clean" and cache_hits == 0 and inventory_complete:
             cache_status = "clean"
         elif raw_c_status in ("clean", "inconclusive"):
@@ -550,6 +607,17 @@ def _index_bundle(bundle: Any, label: str) -> tuple[dict[str, Any], list[str]]:
             "symlinks": sym_map,
             "marker_hits": cache_hits,
             "inventory_complete": inventory_complete,
+            "marker_reconciliation": marker_recon,
+            "historical_marker_observation": (
+                dict(cache_audit["historical_marker_observation"])
+                if isinstance(cache_audit.get("historical_marker_observation"), Mapping)
+                else None
+            ),
+            "derived_marker_observation": (
+                dict(cache_audit["derived_marker_observation"])
+                if isinstance(cache_audit.get("derived_marker_observation"), Mapping)
+                else None
+            ),
         }
     else:
         if cache_audit is not None:
@@ -1148,7 +1216,13 @@ def evaluate_matched_pair(
     for sid in REQUIRED_STORES:
         if not c1["stores"].get(sid, {}).get("complete") or not d1["stores"].get(sid, {}).get("complete"):
             incomplete_stores[sid] = "store_inspection_incomplete"
-    if any(b["cache"]["status"] != "clean" for b in (t0, c1, d1)):
+    if any(b["cache"].get("marker_reconciliation") == "disagreement" for b in (t0, c1, d1)):
+        incomplete_stores["cache"] = "cache_marker_observation_disagreement"
+    elif any(b["cache"].get("marker_reconciliation") == "methodology_or_coverage_difference" for b in (t0, c1, d1)):
+        incomplete_stores["cache"] = "cache_marker_methodology_or_coverage_difference"
+    elif any(b["cache"].get("marker_reconciliation") == "incomplete_historical" for b in (t0, c1, d1)):
+        incomplete_stores["cache"] = "cache_marker_historical_incomplete"
+    elif any(b["cache"]["status"] != "clean" for b in (t0, c1, d1)):
         incomplete_stores["cache"] = "cache_audit_inconclusive_or_contaminated"
     elif any(
         b["cache"]["files_sha256"] is None
@@ -1286,6 +1360,50 @@ def evaluate_matched_pair(
         },
     }
 
+    cache_cmp: dict[str, Any] = {
+        "t0_status": t0["cache"]["status"],
+        "c1_status": c1["cache"]["status"],
+        "d1_status": d1["cache"]["status"],
+        "c1_matches_t0_files": (
+            t0["cache"]["files_sha256"] == c1["cache"]["files_sha256"]
+            if (t0["cache"]["files_sha256"] is not None and c1["cache"]["files_sha256"] is not None)
+            else None
+        ),
+        "d1_matches_t0_files": (
+            t0["cache"]["files_sha256"] == d1["cache"]["files_sha256"]
+            if (t0["cache"]["files_sha256"] is not None and d1["cache"]["files_sha256"] is not None)
+            else None
+        ),
+        "c1_matches_t0_symlinks": (
+            t0["cache"]["symlinks"] == c1["cache"]["symlinks"]
+            if (t0["cache"]["symlinks"] is not None and c1["cache"]["symlinks"] is not None)
+            else None
+        ),
+        "d1_matches_t0_symlinks": (
+            t0["cache"]["symlinks"] == d1["cache"]["symlinks"]
+            if (t0["cache"]["symlinks"] is not None and d1["cache"]["symlinks"] is not None)
+            else None
+        ),
+    }
+    if any(b["cache"].get("marker_reconciliation") is not None for b in (t0, c1, d1)):
+        cache_cmp["t0_marker_reconciliation"] = t0["cache"].get("marker_reconciliation")
+        cache_cmp["c1_marker_reconciliation"] = c1["cache"].get("marker_reconciliation")
+        cache_cmp["d1_marker_reconciliation"] = d1["cache"].get("marker_reconciliation")
+        cache_cmp["marker_observations"] = {
+            "t0": {
+                "historical": t0["cache"].get("historical_marker_observation"),
+                "derived": t0["cache"].get("derived_marker_observation"),
+            },
+            "c1": {
+                "historical": c1["cache"].get("historical_marker_observation"),
+                "derived": c1["cache"].get("derived_marker_observation"),
+            },
+            "d1": {
+                "historical": d1["cache"].get("historical_marker_observation"),
+                "derived": d1["cache"].get("derived_marker_observation"),
+            },
+        }
+
     out_record: dict[str, Any] = {
         "format": EVAL_FORMAT,
         "schema_version": EVAL_SCHEMA_VERSION,
@@ -1315,31 +1433,7 @@ def evaluate_matched_pair(
             "C1_vs_D1": _pairwise_contrast(c1, d1),
         },
         "hypotheses": hypotheses,
-        "cache_comparison": {
-            "t0_status": t0["cache"]["status"],
-            "c1_status": c1["cache"]["status"],
-            "d1_status": d1["cache"]["status"],
-            "c1_matches_t0_files": (
-                t0["cache"]["files_sha256"] == c1["cache"]["files_sha256"]
-                if (t0["cache"]["files_sha256"] is not None and c1["cache"]["files_sha256"] is not None)
-                else None
-            ),
-            "d1_matches_t0_files": (
-                t0["cache"]["files_sha256"] == d1["cache"]["files_sha256"]
-                if (t0["cache"]["files_sha256"] is not None and d1["cache"]["files_sha256"] is not None)
-                else None
-            ),
-            "c1_matches_t0_symlinks": (
-                t0["cache"]["symlinks"] == c1["cache"]["symlinks"]
-                if (t0["cache"]["symlinks"] is not None and c1["cache"]["symlinks"] is not None)
-                else None
-            ),
-            "d1_matches_t0_symlinks": (
-                t0["cache"]["symlinks"] == d1["cache"]["symlinks"]
-                if (t0["cache"]["symlinks"] is not None and d1["cache"]["symlinks"] is not None)
-                else None
-            ),
-        },
+        "cache_comparison": cache_cmp,
         "interpretation_limits": {
             "complete_physical_erasure_claimed": False,
             "logical_removal_proves_upload_removal": False,
@@ -1669,6 +1763,9 @@ def validate_evaluation_record(record: Any) -> tuple[bool, list[str]]:
                     errs.append("statistically_eligible_contradicts_cache_symlinks_match")
                 if "d1_matches_t0_symlinks" in cc and cc.get("d1_matches_t0_symlinks") is not True:
                     errs.append("statistically_eligible_contradicts_cache_symlinks_match")
+                for rk in ("t0_marker_reconciliation", "c1_marker_reconciliation", "d1_marker_reconciliation"):
+                    if rk in cc and cc.get(rk) is not None and cc.get(rk) not in ELIGIBLE_MARKER_RECONCILIATIONS:
+                        errs.append(f"statistically_eligible_contradicts_marker_reconciliation:{rk}")
 
     # Hypothesis outcome consistency checks.
     hyps = record.get("hypotheses")

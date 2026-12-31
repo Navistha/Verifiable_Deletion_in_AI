@@ -639,6 +639,20 @@ def _normalize_cache_audit(raw_cache: Mapping[str, Any], *, role: str) -> tuple[
             raise MeasuredEvidenceError("cache_audit_contradictory", f"{role} cache audit reports clean with negative_control hits")
         if total_raw > 0 and status == "clean":
             raise MeasuredEvidenceError("cache_audit_contradictory", f"{role} cache audit reports clean with nonzero raw_hits_by_kind")
+        if hits is not None and total_raw != int(hits):
+            raise MeasuredEvidenceError(
+                "cache_audit_raw_hits_sum_mismatch",
+                f"{role} cache audit sum(raw_hits_by_kind)={total_raw} != marker_hits={hits}",
+            )
+
+    neg_clean_raw = raw_cache.get("negative_control_clean")
+    if neg_clean_raw is not None:
+        if not isinstance(neg_clean_raw, bool):
+            raise MeasuredEvidenceError("cache_audit_invalid_negative_control_clean", f"{role} cache audit negative_control_clean must be bool or null")
+        if neg_clean_raw is True and isinstance(rhbk, Mapping) and int(rhbk.get("negative_control", 0)) > 0:
+            raise MeasuredEvidenceError("cache_audit_contradictory", f"{role} cache audit negative_control_clean=True contradicts negative_control hits")
+        if neg_clean_raw is False and status == "clean":
+            raise MeasuredEvidenceError("cache_audit_contradictory", f"{role} cache audit reports clean with negative_control_clean=False")
 
     declared_fc: int | None = None
     for ck in ("files_count", "cache_files_audited"):
@@ -732,14 +746,198 @@ def _normalize_cache_audit(raw_cache: Mapping[str, Any], *, role: str) -> tuple[
     return out, warnings
 
 
+def _reconcile_marker_observations(
+    historical_cache_raw: Mapping[str, Any],
+    inv_doc: Mapping[str, Any],
+    *,
+    role: str,
+) -> dict[str, Any]:
+    """Preserve historical and derived marker observations separately and classify agreement fail-closed."""
+    h_status = historical_cache_raw.get("status")
+    h_hits = historical_cache_raw.get("marker_hits")
+    h_rhbk = historical_cache_raw.get("raw_hits_by_kind")
+    h_neg_clean = historical_cache_raw.get("negative_control_clean")
+    h_cov = historical_cache_raw.get("coverage_complete")
+    h_prefix = historical_cache_raw.get("cache_prefix")
+
+    d_performed = bool(inv_doc.get("marker_scan_performed"))
+    d_status = inv_doc.get("status")
+    d_hits = inv_doc.get("marker_hits")
+    d_rhbk = inv_doc.get("raw_hits_by_kind")
+    d_neg_clean = inv_doc.get("negative_control_clean")
+    d_prefix = inv_doc.get("cache_prefix")
+    d_excl = list(inv_doc.get("excluded_areas") or [])
+
+    hist_obs: dict[str, Any] = {
+        "source": "verified_historical_summary",
+        "status": h_status,
+        "marker_hits": h_hits,
+        "raw_hits_by_kind": dict(h_rhbk) if isinstance(h_rhbk, Mapping) else None,
+        "negative_control_clean": h_neg_clean,
+        "coverage_complete": h_cov,
+        "cache_prefix": h_prefix,
+    }
+    der_obs: dict[str, Any] = {
+        "source": inv_doc.get("derivation_mode"),
+        "marker_scan_performed": d_performed,
+        "status": d_status,
+        "marker_hits": d_hits,
+        "raw_hits_by_kind": dict(d_rhbk) if isinstance(d_rhbk, Mapping) else None,
+        "negative_control_clean": d_neg_clean,
+        "coverage_complete": inv_doc.get("coverage_complete"),
+        "cache_prefix": d_prefix,
+        "excluded_areas": d_excl,
+        "registry_file_sha256": inv_doc.get("registry_file_sha256"),
+        "registry_canonical_sha256": inv_doc.get("registry_canonical_sha256"),
+        "scanner_code_sha256": inv_doc.get("scanner_code_sha256"),
+        "scanner_module_name": inv_doc.get("scanner_module_name"),
+        "derived_utc": inv_doc.get("derived_utc"),
+    }
+
+    h_neg_pos = isinstance(h_rhbk, Mapping) and int(h_rhbk.get("negative_control", 0)) > 0
+    d_neg_pos = isinstance(d_rhbk, Mapping) and int(d_rhbk.get("negative_control", 0)) > 0
+    h_untyped_contam = (h_status == "contaminated" and h_rhbk is None and h_neg_clean is not True)
+    warnings: list[str] = []
+
+    # Case 1: Derived inventory did NOT perform marker scanning (keep historical honestly).
+    if not d_performed:
+        if h_neg_pos or h_neg_clean is False or h_untyped_contam:
+            recon = "contaminated_negative_control"
+            warnings.append(f"{role}:cache_marker_negative_control_contamination")
+        else:
+            recon = "derived_not_scanned_markers_from_historical"
+            warnings.append(f"{role}:cache_map_derived_retrospectively_markers_from_historical_summary")
+        return {
+            "reconciliation": recon,
+            "effective_status": h_status,
+            "effective_marker_hits": h_hits,
+            "effective_raw_hits_by_kind": dict(h_rhbk) if isinstance(h_rhbk, Mapping) else None,
+            "effective_negative_control_clean": h_neg_clean,
+            "hits_source": "verified_historical_summary",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    h_rhbk_cmp = dict(h_rhbk) if isinstance(h_rhbk, Mapping) else None
+    d_rhbk_cmp = dict(d_rhbk) if isinstance(d_rhbk, Mapping) else None
+    exact_match = (
+        h_status == d_status
+        and h_hits == d_hits
+        and (
+            h_rhbk_cmp == d_rhbk_cmp
+            or (h_hits == 0 and d_hits == 0 and h_rhbk_cmp is None)
+        )
+    )
+
+    # Case 2: Negative-control contamination takes highest precedence (never masked!).
+    if h_neg_pos or d_neg_pos or h_neg_clean is False or d_neg_clean is False or h_untyped_contam:
+        warnings.append(f"{role}:cache_marker_negative_control_contamination")
+        if not exact_match:
+            warnings.append(f"{role}:cache_marker_disagreement_historical_vs_derived")
+        return {
+            "reconciliation": "contaminated_negative_control",
+            "effective_status": "contaminated",
+            "effective_marker_hits": d_hits if exact_match else None,
+            "effective_raw_hits_by_kind": d_rhbk_cmp if exact_match else None,
+            "effective_negative_control_clean": False,
+            "hits_source": "reconciled_negative_control_precedence",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    # Case 3: Declared methodology or coverage difference (partial cache scan or prefix mismatch).
+    if h_cov is False or (h_prefix is not None and h_prefix != d_prefix) or bool(d_excl):
+        warnings.append(f"{role}:cache_marker_methodology_or_coverage_difference")
+        any_pos = (
+            h_status == "contaminated"
+            or d_status == "contaminated"
+            or (isinstance(h_hits, int) and h_hits > 0)
+            or (isinstance(d_hits, int) and d_hits > 0)
+        )
+        return {
+            "reconciliation": "methodology_or_coverage_difference",
+            "effective_status": "contaminated" if any_pos else "inconclusive",
+            "effective_marker_hits": None,
+            "effective_raw_hits_by_kind": None,
+            "effective_negative_control_clean": None,
+            "hits_source": "unresolved_methodology_or_coverage_difference",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    # Case 4: Historical observation missing/incomplete (never silently overwritten as eligible).
+    if h_status == "inconclusive" or h_hits is None:
+        warnings.append(f"{role}:cache_marker_historical_incomplete_not_overwritten")
+        d_pos = d_status == "contaminated" or (isinstance(d_hits, int) and d_hits > 0)
+        return {
+            "reconciliation": "incomplete_historical",
+            "effective_status": "contaminated" if d_pos else "inconclusive",
+            "effective_marker_hits": None,
+            "effective_raw_hits_by_kind": None,
+            "effective_negative_control_clean": None,
+            "hits_source": "incomplete_historical_preserved_with_derived",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    # Case 5: Two complete observations disagree -> fail closed (inconclusive, never silent overwrite).
+    if not exact_match:
+        warnings.append(f"{role}:cache_marker_disagreement_historical_vs_derived")
+        return {
+            "reconciliation": "disagreement",
+            "effective_status": "inconclusive",
+            "effective_marker_hits": None,
+            "effective_raw_hits_by_kind": None,
+            "effective_negative_control_clean": None,
+            "hits_source": "unresolved_disagreement_historical_vs_derived",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    # Case 6: Exact clean agreement (0 == 0).
+    if h_status == "clean" and d_status == "clean" and h_hits == 0 and d_hits == 0:
+        return {
+            "reconciliation": "matched_clean",
+            "effective_status": "clean",
+            "effective_marker_hits": 0,
+            "effective_raw_hits_by_kind": d_rhbk_cmp,
+            "effective_negative_control_clean": True,
+            "hits_source": "matched_historical_and_derived",
+            "historical_marker_observation": hist_obs,
+            "derived_marker_observation": der_obs,
+            "warnings": warnings,
+        }
+
+    # Case 7: Exact positive agreement (k == k > 0, non-negative-control kinds).
+    warnings.append(f"{role}:cache_marker_matched_positive_hits")
+    return {
+        "reconciliation": "matched_positive",
+        "effective_status": "contaminated",
+        "effective_marker_hits": d_hits,
+        "effective_raw_hits_by_kind": d_rhbk_cmp,
+        "effective_negative_control_clean": True,
+        "hits_source": "matched_historical_and_derived",
+        "historical_marker_observation": hist_obs,
+        "derived_marker_observation": der_obs,
+        "warnings": warnings,
+    }
+
+
 def _load_and_merge_derived_cache(
     derived_src: DerivedCacheSource,
     *,
     role: str,
     branch_archive_sha256: str | None,
     historical_cache_raw: Mapping[str, Any],
+    expected_registry_file_sha256: str | None = None,
+    expected_registry_canonical_sha256: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, str], list[str]]:
-    """Verify a separate manifest-pinned `ml1-cache-inventory` v1 and merge with verified summary metadata."""
+    """Verify a separate manifest-pinned `ml1-cache-inventory` v1 and reconcile with summary metadata."""
     if not isinstance(derived_src, DerivedCacheSource):
         raise MeasuredEvidenceError("derived_cache_source_invalid", f"{role} invalid DerivedCacheSource")
     if branch_archive_sha256 is None:
@@ -753,10 +951,21 @@ def _load_and_merge_derived_cache(
     )
     inv_doc, inv_sha = read_verified_json_once(d_resolved, derived_src.inventory_rel, d_entries, max_bytes=MAX_JSON_BYTES * 2)
     _reject_synthetic_or_non_measured_declarations(inv_doc, doc_label=f"{role}:derived_cache_inventory")
+
+    # Require independent registry pins whenever the derived inventory performed marker scanning.
+    if inv_doc.get("marker_scan_performed") is True:
+        if not _is_hex64(expected_registry_file_sha256) or not _is_hex64(expected_registry_canonical_sha256):
+            raise MeasuredEvidenceError(
+                "derived_cache_registry_provenance_missing",
+                f"{role} marker-scanned derived cache requires independent registry file and canonical SHA-256 pins",
+            )
+
     inv_ok, inv_errs = ci.validate_cache_inventory_doc(
         inv_doc,
         expected_archive_sha256=branch_archive_sha256,
         expected_role=role,
+        expected_registry_file_sha256=expected_registry_file_sha256,
+        expected_registry_canonical_sha256=expected_registry_canonical_sha256,
         require_unredacted=True,
     )
     if not inv_ok:
@@ -774,23 +983,17 @@ def _load_and_merge_derived_cache(
                     f"{role} derived cache {ck}={inv_doc[ck]} disagrees with verified summary {hv}",
                 )
 
-    warnings: list[str] = []
-    if inv_doc.get("marker_scan_performed") is True:
-        eff_status = inv_doc.get("status")
-        eff_hits = inv_doc.get("marker_hits")
-        eff_rhbk = inv_doc.get("raw_hits_by_kind")
-        hits_source = inv_doc.get("derivation_mode")
-    else:
-        eff_status = historical_cache_raw.get("status")
-        eff_hits = historical_cache_raw.get("marker_hits")
-        eff_rhbk = historical_cache_raw.get("raw_hits_by_kind")
-        hits_source = "verified_historical_summary"
-        warnings.append(f"{role}:cache_map_derived_retrospectively_markers_from_historical_summary")
+    recon = _reconcile_marker_observations(historical_cache_raw, inv_doc, role=role)
+    warnings = list(recon["warnings"])
 
     merged: dict[str, Any] = {
-        "status": eff_status,
-        "marker_hits": eff_hits,
-        "raw_hits_by_kind": eff_rhbk,
+        "status": recon["effective_status"],
+        "marker_hits": recon["effective_marker_hits"],
+        "raw_hits_by_kind": recon["effective_raw_hits_by_kind"],
+        "negative_control_clean": recon["effective_negative_control_clean"],
+        "marker_observation_reconciliation": recon["reconciliation"],
+        "historical_marker_observation": recon["historical_marker_observation"],
+        "derived_marker_observation": recon["derived_marker_observation"],
         "files_count": inv_doc["files_count"],
         "symlinks_count": inv_doc["symlinks_count"],
         "total_bytes": inv_doc["total_bytes"],
@@ -802,7 +1005,13 @@ def _load_and_merge_derived_cache(
         "cache_map_source": inv_doc["derivation_mode"],
         "cache_map_derived_utc": inv_doc["derived_utc"],
         "cache_source_archive_sha256": inv_doc["source_archive_sha256"],
-        "marker_hits_source": hits_source,
+        "cache_prefix": inv_doc.get("cache_prefix"),
+        "excluded_areas": list(inv_doc.get("excluded_areas") or []),
+        "registry_file_sha256": inv_doc.get("registry_file_sha256"),
+        "registry_canonical_sha256": inv_doc.get("registry_canonical_sha256"),
+        "scanner_code_sha256": inv_doc.get("scanner_code_sha256"),
+        "scanner_module_name": inv_doc.get("scanner_module_name"),
+        "marker_hits_source": recon["hits_source"],
         "marker_scan_performed_during_derivation": bool(inv_doc.get("marker_scan_performed")),
         "derived_cache_manifest_sha256": derived_src.expected_manifest_sha256,
         "derived_cache_inventory_sha256": inv_sha,
@@ -852,7 +1061,12 @@ def _validate_control_execution_record(ctrl_exec: Any) -> None:
         raise MeasuredEvidenceError("control_execution_record_invalid", "control execution record missing timing")
 
 
-def _load_verified_branch_internal(src: VerifiedBranchSource) -> dict[str, Any]:
+def _load_verified_branch_internal(
+    src: VerifiedBranchSource,
+    *,
+    expected_registry_file_sha256: str | None = None,
+    expected_registry_canonical_sha256: str | None = None,
+) -> dict[str, Any]:
     """Internal single-read branch loader returning unshared mutable dicts strictly for local evaluation."""
     if not isinstance(src, VerifiedBranchSource) or src.role not in VALID_ROLES:
         raise MeasuredEvidenceError("branch_source_invalid", "invalid VerifiedBranchSource or role")
@@ -950,13 +1164,24 @@ def _load_verified_branch_internal(src: VerifiedBranchSource) -> dict[str, Any]:
             role=src.role,
             branch_archive_sha256=archive_sha,
             historical_cache_raw=cache_raw,
+            expected_registry_file_sha256=expected_registry_file_sha256,
+            expected_registry_canonical_sha256=expected_registry_canonical_sha256,
         )
         derived_digests.update(d_dig)
     elif cache_raw.get("format") == ci.CACHE_INVENTORY_FORMAT:
+        if cache_raw.get("marker_scan_performed") is True and (
+            not _is_hex64(expected_registry_file_sha256) or not _is_hex64(expected_registry_canonical_sha256)
+        ):
+            raise MeasuredEvidenceError(
+                "derived_cache_registry_provenance_missing",
+                f"{src.role} marker-scanned cache inventory requires independent registry file and canonical SHA-256 pins",
+            )
         inv_ok, inv_errs = ci.validate_cache_inventory_doc(
             cache_raw,
             expected_archive_sha256=archive_sha,
             expected_role=src.role,
+            expected_registry_file_sha256=expected_registry_file_sha256,
+            expected_registry_canonical_sha256=expected_registry_canonical_sha256,
             require_unredacted=True,
         )
         if not inv_ok:
@@ -1029,9 +1254,18 @@ def _load_verified_branch_internal(src: VerifiedBranchSource) -> dict[str, Any]:
     }
 
 
-def load_verified_branch_evidence(src: VerifiedBranchSource) -> dict[str, Any]:
+def load_verified_branch_evidence(
+    src: VerifiedBranchSource,
+    *,
+    expected_registry_file_sha256: str | None = None,
+    expected_registry_canonical_sha256: str | None = None,
+) -> dict[str, Any]:
     """Public single-read branch loader returning deep-immutable views (`MappingProxyType` + `tuple`)."""
-    loaded = _load_verified_branch_internal(src)
+    loaded = _load_verified_branch_internal(
+        src,
+        expected_registry_file_sha256=expected_registry_file_sha256,
+        expected_registry_canonical_sha256=expected_registry_canonical_sha256,
+    )
     return {
         "role": loaded["role"],
         "bundle": _freeze_value(loaded["bundle"]),
@@ -1135,9 +1369,21 @@ def load_and_evaluate_measured_pair(spec: MeasuredPairSpec) -> dict[str, Any]:
         raise MeasuredEvidenceError("registry_canonical_sha256_mismatch", "registry canonical digest mismatch")
 
     # Load and byte-verify all three branches independently (fresh private dicts stay inside this scope!).
-    t0_loaded = _load_verified_branch_internal(spec.t0)
-    ctrl_loaded = _load_verified_branch_internal(spec.control)
-    treat_loaded = _load_verified_branch_internal(spec.treatment)
+    t0_loaded = _load_verified_branch_internal(
+        spec.t0,
+        expected_registry_file_sha256=spec.expected_registry_file_sha256,
+        expected_registry_canonical_sha256=actual_reg_canon,
+    )
+    ctrl_loaded = _load_verified_branch_internal(
+        spec.control,
+        expected_registry_file_sha256=spec.expected_registry_file_sha256,
+        expected_registry_canonical_sha256=actual_reg_canon,
+    )
+    treat_loaded = _load_verified_branch_internal(
+        spec.treatment,
+        expected_registry_file_sha256=spec.expected_registry_file_sha256,
+        expected_registry_canonical_sha256=actual_reg_canon,
+    )
 
     for loaded in (t0_loaded, ctrl_loaded, treat_loaded):
         _check_synthetic_not_present(loaded["bundle"], loaded["role"])

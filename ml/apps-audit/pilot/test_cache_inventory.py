@@ -243,7 +243,10 @@ class TestCacheInventory(unittest.TestCase):
             root = Path(td)
             reg_p = root / "synth-reg.json"
             _write_synth_registry(reg_p)
-            reg_doc = json.loads(reg_p.read_text(encoding="utf-8"))
+            reg_bytes = reg_p.read_bytes()
+            reg_file_sha = _sha256(reg_bytes)
+            reg_doc = json.loads(reg_bytes.decode("utf-8"))
+            reg_canon_sha = ci._canonical_registry_records_sha256(reg_doc)
             neg_marker = next(r["marker"] for r in reg_doc["records"] if r["kind"] == "negative_control")
 
             clean_tar = root / "clean.tar"
@@ -256,12 +259,27 @@ class TestCacheInventory(unittest.TestCase):
                 source_run_id="d-clean", source_archive_label="clean.tar",
                 derivation_mode="post_run_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
                 marker_scan_registry_path=reg_p,
+                expected_registry_file_sha256=reg_file_sha,
+                expected_registry_canonical_sha256=reg_canon_sha,
                 chunk_size=16,
             )
             self.assertTrue(clean_inv["marker_scan_performed"])
             self.assertEqual(clean_inv["marker_hits"], 0)
             self.assertEqual(clean_inv["status"], "clean")
             self.assertTrue(clean_inv["negative_control_clean"])
+            self.assertEqual(clean_inv["registry_file_sha256"], reg_file_sha)
+            self.assertEqual(clean_inv["registry_canonical_sha256"], reg_canon_sha)
+            self.assertEqual(clean_inv["scanner_module_name"], ci.SCANNER_MODULE_NAME)
+            self.assertEqual(len(clean_inv["scanner_code_sha256"]), 64)
+            self.assertEqual(clean_inv["excluded_areas"], [])
+            ok_c, errs_c = ci.validate_cache_inventory_doc(
+                clean_inv,
+                expected_archive_sha256=clean_sha,
+                expected_role="treatment",
+                expected_registry_file_sha256=reg_file_sha,
+                expected_registry_canonical_sha256=reg_canon_sha,
+            )
+            self.assertTrue(ok_c, errs_c)
 
             dirty_tar = root / "dirty.tar"
             # Place marker across a 16-byte chunk boundary!
@@ -275,12 +293,121 @@ class TestCacheInventory(unittest.TestCase):
                 source_run_id="d-dirty", source_archive_label="dirty.tar",
                 derivation_mode="post_run_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
                 marker_scan_registry_path=reg_p,
+                expected_registry_file_sha256=reg_file_sha,
+                expected_registry_canonical_sha256=reg_canon_sha,
                 chunk_size=16,
             )
             self.assertEqual(dirty_inv["status"], "contaminated")
             self.assertFalse(dirty_inv["negative_control_clean"])
             self.assertEqual(dirty_inv["raw_hits_by_kind"]["negative_control"], 1)
             self.assertNotIn(neg_marker, json.dumps(dirty_inv))
+
+    def test_registry_provenance_binding_and_raw_hits_sum_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            reg_dir_a = root / "reg_a"
+            reg_dir_b = root / "reg_b"
+            reg_dir_a.mkdir()
+            reg_dir_b.mkdir()
+            reg_a = reg_dir_a / "reg-a.json"
+            reg_b = reg_dir_b / "reg-b.json"
+            canaries_dir = HERE.parent / "canaries"
+            sys.path.insert(0, str(canaries_dir))
+            try:
+                import registry as reg_mod
+                reg_mod.create_registry(reg_dir_a, "reg-a", seed=111111, targets=1, retained=1, negative_controls=1)
+                reg_mod.create_registry(reg_dir_b, "reg-b", seed=222222, targets=1, retained=1, negative_controls=1)
+            finally:
+                sys.path.remove(str(canaries_dir))
+
+            raw_a = reg_a.read_bytes()
+            fsha_a = _sha256(raw_a)
+            csha_a = ci._canonical_registry_records_sha256(json.loads(raw_a.decode("utf-8")))
+            raw_b = reg_b.read_bytes()
+            fsha_b = _sha256(raw_b)
+            csha_b = ci._canonical_registry_records_sha256(json.loads(raw_b.decode("utf-8")))
+
+            tar_p = root / "clean.tar"
+            tar_sha, _ = _build_tar(tar_p, [
+                {"name": "cache", "type": "dir"},
+                {"name": "cache/w.bin", "type": "file", "data": b"bytes"},
+            ])
+
+            # Missing expected registry pins refused.
+            with self.assertRaises(ci.CacheInventoryError) as ctx_miss:
+                ci.build_cache_inventory_from_archive(
+                    tar_path=tar_p, expected_archive_sha256=tar_sha, source_role="baseline_t0",
+                    source_run_id="r1", source_archive_label="clean.tar",
+                    derivation_mode="retrospective_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
+                    marker_scan_registry_path=reg_a,
+                )
+            self.assertEqual(ctx_miss.exception.code, "registry_provenance_missing")
+
+            # Substituting a different valid registry (reg_b) against reg_a pins refused.
+            with self.assertRaises(ci.CacheInventoryError) as ctx_sub:
+                ci.build_cache_inventory_from_archive(
+                    tar_path=tar_p, expected_archive_sha256=tar_sha, source_role="baseline_t0",
+                    source_run_id="r1", source_archive_label="clean.tar",
+                    derivation_mode="retrospective_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
+                    marker_scan_registry_path=reg_b,
+                    expected_registry_file_sha256=fsha_a,
+                    expected_registry_canonical_sha256=csha_a,
+                )
+            self.assertEqual(ctx_sub.exception.code, "registry_file_sha256_mismatch")
+
+            # Even if file pin matches reg_b, mismatched canonical pin is refused.
+            with self.assertRaises(ci.CacheInventoryError) as ctx_can:
+                ci.build_cache_inventory_from_archive(
+                    tar_path=tar_p, expected_archive_sha256=tar_sha, source_role="baseline_t0",
+                    source_run_id="r1", source_archive_label="clean.tar",
+                    derivation_mode="retrospective_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
+                    marker_scan_registry_path=reg_b,
+                    expected_registry_file_sha256=fsha_b,
+                    expected_registry_canonical_sha256=csha_a,
+                )
+            self.assertEqual(ctx_can.exception.code, "registry_canonical_sha256_mismatch")
+
+            # Symlink registry refused.
+            reg_link = root / "reg-link.json"
+            os.symlink(reg_a, reg_link)
+            with self.assertRaises(ci.CacheInventoryError) as ctx_sym:
+                ci.build_cache_inventory_from_archive(
+                    tar_path=tar_p, expected_archive_sha256=tar_sha, source_role="baseline_t0",
+                    source_run_id="r1", source_archive_label="clean.tar",
+                    derivation_mode="retrospective_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
+                    marker_scan_registry_path=reg_link,
+                    expected_registry_file_sha256=fsha_a,
+                    expected_registry_canonical_sha256=csha_a,
+                )
+            self.assertEqual(ctx_sym.exception.code, "registry_symlink_refused")
+
+            # Validate missing provenance & raw_hits_by_kind sum mismatch in validate_cache_inventory_doc().
+            inv = ci.build_cache_inventory_from_archive(
+                tar_path=tar_p, expected_archive_sha256=tar_sha, source_role="baseline_t0",
+                source_run_id="r1", source_archive_label="clean.tar",
+                derivation_mode="retrospective_archive_derivation", derived_utc="2026-12-31T09:00:00Z",
+                marker_scan_registry_path=reg_a,
+                expected_registry_file_sha256=fsha_a,
+                expected_registry_canonical_sha256=csha_a,
+            )
+            bad_sum = dict(inv, status="contaminated", marker_hits=1, raw_hits_by_kind={"target": 2, "retained": 0, "negative_control": 0})
+            ok_s, errs_s = ci.validate_cache_inventory_doc(bad_sum)
+            self.assertFalse(ok_s)
+            self.assertIn("cache_inventory_raw_hits_sum_mismatch", errs_s)
+
+            bad_prov = {k: v for k, v in inv.items() if k != "registry_canonical_sha256"}
+            ok_p, errs_p = ci.validate_cache_inventory_doc(bad_prov)
+            self.assertFalse(ok_p)
+            self.assertIn("cache_inventory_registry_canonical_sha256_missing_or_invalid", errs_p)
+
+            ok_wrong_r, errs_wrong_r = ci.validate_cache_inventory_doc(
+                inv,
+                expected_registry_file_sha256=fsha_b,
+                expected_registry_canonical_sha256=csha_b,
+            )
+            self.assertFalse(ok_wrong_r)
+            self.assertIn("cache_inventory_registry_file_sha256_mismatch", errs_wrong_r)
+            self.assertIn("cache_inventory_registry_canonical_sha256_mismatch", errs_wrong_r)
 
 
 if __name__ == "__main__":

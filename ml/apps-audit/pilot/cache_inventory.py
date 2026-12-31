@@ -16,6 +16,7 @@ HARD BOUNDARIES:
 from __future__ import annotations
 
 import dataclasses
+import errno
 import hashlib
 import json
 import os
@@ -24,7 +25,7 @@ import re
 import stat
 import sys
 import tarfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,8 @@ import archive as ar
 
 CACHE_INVENTORY_FORMAT = "ml1-cache-inventory"
 CACHE_INVENTORY_SCHEMA_VERSION = 1
+SCANNER_MODULE_NAME = "ml/apps-audit/pilot/cache_inventory.py"
+MAX_REGISTRY_BYTES = 8 * 1024 * 1024
 VALID_SOURCE_ROLES = frozenset({"baseline_t0", "control", "treatment"})
 VALID_DERIVATION_MODES = frozenset({"retrospective_archive_derivation", "post_run_archive_derivation"})
 DEFAULT_CHUNK_BYTES = 1024 * 1024
@@ -105,18 +108,124 @@ def _is_nonneg_int(val: Any) -> bool:
     return not isinstance(val, bool) and isinstance(val, int) and val >= 0
 
 
-def _load_registry_markers_safe(registry_path: Path) -> list[tuple[str, bytes]]:
+def _no_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in pairs:
+        if k in out:
+            raise CacheInventoryError("registry_duplicate_json_key", "duplicate JSON key in registry")
+        out[k] = v
+    return out
+
+
+def _reject_json_constant(token: str) -> None:
+    raise ValueError(f"non-finite number {token}")
+
+
+def _canonical_registry_records_sha256(doc: Mapping[str, Any]) -> str:
+    """Match `runtime_treatment.canonical_registry_sha256()` byte-for-byte without raw markers."""
+    records = doc.get("records")
+    if not isinstance(records, list):
+        raise CacheInventoryError("registry_malformed", "registry missing records list")
+    canonical = sorted(
+        (
+            {
+                "canary_id": str(r["canary_id"]),
+                "kind": str(r["kind"]),
+                "marker_sha256": str(r["marker_sha256"]),
+            }
+            for r in records
+        ),
+        key=lambda r: r["canary_id"],
+    )
+    payload = json.dumps(canonical, sort_keys=True, ensure_ascii=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _load_and_verify_registry_safe(
+    registry_path: Path,
+    *,
+    expected_registry_file_sha256: str,
+    expected_registry_canonical_sha256: str,
+) -> tuple[list[tuple[str, bytes]], str, str]:
+    """Single-read `O_NOFOLLOW` registry loader pinned by file and canonical SHA-256."""
+    if not isinstance(expected_registry_file_sha256, str) or not _HEX64_RE.fullmatch(expected_registry_file_sha256):
+        raise CacheInventoryError("registry_provenance_missing", "expected_registry_file_sha256 (64-hex) is required for marker scanning")
+    if not isinstance(expected_registry_canonical_sha256, str) or not _HEX64_RE.fullmatch(expected_registry_canonical_sha256):
+        raise CacheInventoryError("registry_provenance_missing", "expected_registry_canonical_sha256 (64-hex) is required for marker scanning")
+    if registry_path.is_symlink():
+        raise CacheInventoryError("registry_symlink_refused", "registry path must not be a symlink")
+    try:
+        fd = os.open(str(registry_path), os.O_RDONLY | _O_NOFOLLOW)
+    except OSError as exc:
+        if exc.errno == errno.ELOOP:
+            raise CacheInventoryError("registry_symlink_refused", "registry path must not be a symlink") from exc
+        raise CacheInventoryError("registry_missing_or_unreadable", f"cannot open registry ({exc.errno})") from exc
+    st_f = os.fstat(fd)
+    if not stat.S_ISREG(st_f.st_mode):
+        os.close(fd)
+        raise CacheInventoryError("registry_not_regular_file", "registry path is not a regular file")
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        while True:
+            chunk = os.read(fd, min(DEFAULT_CHUNK_BYTES, MAX_REGISTRY_BYTES - total + 1))
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_REGISTRY_BYTES:
+                raise CacheInventoryError("registry_too_large", "registry exceeds maximum allowed size")
+            chunks.append(chunk)
+    finally:
+        os.close(fd)
+    raw = b"".join(chunks)
+    actual_file_sha = hashlib.sha256(raw).hexdigest()
+    if actual_file_sha != expected_registry_file_sha256:
+        raise CacheInventoryError("registry_file_sha256_mismatch", "registry file SHA-256 differs from expected pin")
+    try:
+        doc = json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_no_duplicate_json_keys,
+            parse_constant=_reject_json_constant,
+        )
+    except CacheInventoryError:
+        raise
+    except (ValueError, UnicodeDecodeError, RecursionError) as exc:
+        raise CacheInventoryError("registry_json_invalid", "registry is not valid UTF-8 JSON") from exc
+    if not isinstance(doc, dict):
+        raise CacheInventoryError("registry_not_object", "registry must be a JSON object")
+
     added = str(CANARIES_DIR) not in sys.path
     if added:
         sys.path.insert(0, str(CANARIES_DIR))
     try:
         import registry as reg
-        doc = reg.load_registry(registry_path)
-        reg.verify_registry(doc)
-        return [(str(r["kind"]), str(r["marker"]).encode("utf-8")) for r in doc["records"]]
+        try:
+            reg.verify_registry(doc)
+        except Exception as exc:
+            raise CacheInventoryError("registry_verification_failed", f"registry verification failed ({type(exc).__name__})") from exc
+        actual_canon_sha = _canonical_registry_records_sha256(doc)
+        if actual_canon_sha != expected_registry_canonical_sha256:
+            raise CacheInventoryError("registry_canonical_sha256_mismatch", "registry canonical digest differs from expected pin")
+        markers = [(str(r["kind"]), str(r["marker"]).encode("utf-8")) for r in doc["records"]]
+        return markers, actual_file_sha, actual_canon_sha
     finally:
         if added and str(CANARIES_DIR) in sys.path:
             sys.path.remove(str(CANARIES_DIR))
+
+
+def _scanner_code_sha256() -> str:
+    return hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+
+
+def _normalize_excluded_areas(excluded_areas: Sequence[str]) -> list[str]:
+    if isinstance(excluded_areas, (str, bytes)) or not isinstance(excluded_areas, Sequence):
+        raise CacheInventoryError("invalid_excluded_areas", "excluded_areas must be a sequence of safe strings")
+    out: set[str] = set()
+    for item in excluded_areas:
+        if not _is_safe_rel_path(item):
+            raise CacheInventoryError("invalid_excluded_areas", "excluded_areas entry must be a safe relative POSIX path")
+        out.add(item)
+    return sorted(out)
 
 
 def _check_escaping_symlink(norm_path: str, link_target: str, cache_prefix: str) -> bool:
@@ -181,6 +290,9 @@ def build_cache_inventory_from_archive(
     expected_counts: Mapping[str, int] | None = None,
     reference_manifest: Mapping[str, Any] | None = None,
     marker_scan_registry_path: Path | None = None,
+    expected_registry_file_sha256: str | None = None,
+    expected_registry_canonical_sha256: str | None = None,
+    excluded_areas: Sequence[str] = (),
     redact_paths: bool = False,
     max_members: int = DEFAULT_MAX_MEMBERS,
     max_total_bytes: int = DEFAULT_MAX_TOTAL_BYTES,
@@ -211,15 +323,33 @@ def build_cache_inventory_from_archive(
             if ck not in ("files_count", "symlinks_count", "dirs_count", "total_bytes") or not _is_nonneg_int(cv):
                 raise CacheInventoryError("expected_counts_invalid", f"invalid expected_counts entry: {ck}")
 
+    excl_areas = _normalize_excluded_areas(excluded_areas)
     ref_idx = _reference_cache_entries(reference_manifest, cache_prefix)
 
     markers: list[tuple[str, bytes]] | None = None
+    reg_file_sha: str | None = None
+    reg_canon_sha: str | None = None
     overlap_len = 0
     hits_by_kind: dict[str, int] = {"target": 0, "retained": 0, "negative_control": 0}
     if marker_scan_registry_path is not None:
-        markers = _load_registry_markers_safe(marker_scan_registry_path)
+        if expected_registry_file_sha256 is None or expected_registry_canonical_sha256 is None:
+            raise CacheInventoryError(
+                "registry_provenance_missing",
+                "expected_registry_file_sha256 and expected_registry_canonical_sha256 are mandatory when marker scanning",
+            )
+        markers, reg_file_sha, reg_canon_sha = _load_and_verify_registry_safe(
+            marker_scan_registry_path,
+            expected_registry_file_sha256=expected_registry_file_sha256,
+            expected_registry_canonical_sha256=expected_registry_canonical_sha256,
+        )
         max_len = max((len(mb) for _, mb in markers), default=1)
         overlap_len = max(0, max_len - 1)
+    elif expected_registry_file_sha256 is not None or expected_registry_canonical_sha256 is not None:
+        raise CacheInventoryError(
+            "registry_provenance_without_registry",
+            "expected registry pins supplied without marker_scan_registry_path",
+        )
+    scanner_sha = _scanner_code_sha256()
 
     if tar_path.is_symlink():
         raise CacheInventoryError("archive_symlink_refused", "archive path must not be a symlink")
@@ -465,6 +595,11 @@ def build_cache_inventory_from_archive(
         "marker_hits": marker_hits_total,
         "raw_hits_by_kind": hits_by_kind if markers is not None else None,
         "negative_control_clean": neg_clean,
+        "registry_file_sha256": reg_file_sha,
+        "registry_canonical_sha256": reg_canon_sha,
+        "scanner_code_sha256": scanner_sha,
+        "scanner_module_name": SCANNER_MODULE_NAME,
+        "excluded_areas": excl_areas,
         "files_count": len(files_sha256),
         "symlinks_count": len(symlinks),
         "dirs_count": len(dirs_seen),
@@ -498,6 +633,8 @@ def validate_cache_inventory_doc(
     *,
     expected_archive_sha256: str | None = None,
     expected_role: str | None = None,
+    expected_registry_file_sha256: str | None = None,
+    expected_registry_canonical_sha256: str | None = None,
     require_unredacted: bool = True,
 ) -> tuple[bool, list[str]]:
     """Fail-closed semantic validator for `ml1-cache-inventory` schema v1 documents."""
@@ -576,6 +713,68 @@ def validate_cache_inventory_doc(
         ref_cmp = doc.get("reference_comparison")
         if doc.get("reference_manifest_checked") is True and (not isinstance(ref_cmp, Mapping) or ref_cmp.get("all_matched") is not True):
             errs.append("cache_inventory_reference_mismatch")
+
+    cp = doc.get("cache_prefix")
+    if cp is not None and not _is_safe_rel_path(cp):
+        errs.append("cache_inventory_invalid_cache_prefix")
+    ea = doc.get("excluded_areas")
+    if ea is not None and (not isinstance(ea, list) or any(not _is_safe_rel_path(item) for item in ea)):
+        errs.append("cache_inventory_invalid_excluded_areas")
+
+    msp = doc.get("marker_scan_performed")
+    if not isinstance(msp, bool):
+        errs.append("cache_inventory_marker_scan_performed_not_bool")
+    elif msp is True:
+        mh = doc.get("marker_hits")
+        rhbk = doc.get("raw_hits_by_kind")
+        ncc = doc.get("negative_control_clean")
+        st_val = doc.get("status")
+        if not _is_nonneg_int(mh):
+            errs.append("cache_inventory_marker_hits_invalid")
+        if not isinstance(rhbk, Mapping) or any(not isinstance(rk, str) or not _is_nonneg_int(rv) for rk, rv in rhbk.items()):
+            errs.append("cache_inventory_raw_hits_by_kind_invalid")
+            rhbk_valid = False
+        else:
+            rhbk_valid = True
+            if _is_nonneg_int(mh) and sum(int(rv) for rv in rhbk.values()) != int(mh):
+                errs.append("cache_inventory_raw_hits_sum_mismatch")
+        if not isinstance(ncc, bool):
+            errs.append("cache_inventory_negative_control_clean_invalid")
+        elif rhbk_valid and ncc is not (int(rhbk.get("negative_control", 0)) == 0):
+            errs.append("cache_inventory_negative_control_clean_contradiction")
+        if st_val not in ("clean", "contaminated", "inconclusive"):
+            errs.append("cache_inventory_invalid_status")
+        elif _is_nonneg_int(mh) and isinstance(ncc, bool) and isinstance(cov, bool):
+            exp_st = "contaminated" if (int(mh) > 0 or not ncc) else ("clean" if cov else "inconclusive")
+            if st_val != exp_st:
+                errs.append("cache_inventory_status_contradiction")
+
+        # Mandatory registry and scanner provenance for retrospective/post-run marker scans.
+        rf_sha = doc.get("registry_file_sha256")
+        rc_sha = doc.get("registry_canonical_sha256")
+        sc_sha = doc.get("scanner_code_sha256")
+        sc_mod = doc.get("scanner_module_name")
+        if not isinstance(rf_sha, str) or not _HEX64_RE.fullmatch(rf_sha):
+            errs.append("cache_inventory_registry_file_sha256_missing_or_invalid")
+        elif expected_registry_file_sha256 is not None and rf_sha != expected_registry_file_sha256:
+            errs.append("cache_inventory_registry_file_sha256_mismatch")
+        if not isinstance(rc_sha, str) or not _HEX64_RE.fullmatch(rc_sha):
+            errs.append("cache_inventory_registry_canonical_sha256_missing_or_invalid")
+        elif expected_registry_canonical_sha256 is not None and rc_sha != expected_registry_canonical_sha256:
+            errs.append("cache_inventory_registry_canonical_sha256_mismatch")
+        if not isinstance(sc_sha, str) or not _HEX64_RE.fullmatch(sc_sha):
+            errs.append("cache_inventory_scanner_code_sha256_missing_or_invalid")
+        if not isinstance(sc_mod, str) or not sc_mod.strip():
+            errs.append("cache_inventory_scanner_module_name_missing")
+        if not _is_safe_rel_path(cp):
+            errs.append("cache_inventory_cache_prefix_missing_or_invalid")
+        if not isinstance(ea, list):
+            errs.append("cache_inventory_excluded_areas_missing")
+    else:
+        if doc.get("marker_hits") is not None or doc.get("raw_hits_by_kind") is not None or doc.get("negative_control_clean") is not None:
+            errs.append("cache_inventory_unscanned_claims_marker_results")
+        if doc.get("status") != "inconclusive":
+            errs.append("cache_inventory_unscanned_status_must_be_inconclusive")
 
     # Reject explicit synthetic flags if masquerading inside measured derivation.
     for sk in ("synthetic_only", "not_experimental_results", "simulated_only"):
