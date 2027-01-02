@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>Live Open WebUI v0.13.5 &lt;-&gt; local gtr-t5-base integration</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">FUNCTIONAL COMPATIBILITY ONLY   /   2 SYNTHETIC DOCS   /   0 DELETE</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Live Open WebUI v0.13.5 &lt;-&gt; local gtr-t5-base integration</text>
+<text x="245" y="134" text-anchor="middle" font-family="DejaVu Sans" font-size="14.5" font-weight="700" fill="#112d41">Isolated live path (0 DELETE)</text>
+<rect x="42" y="152" width="406" height="52" rx="9" fill="#e6f4f1"/>
+<text x="245" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="13.0" font-weight="700" fill="#00695c">Open WebUI v0.13.5 (127.0.0.1:8318)</text>
+<text x="245" y="192" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">digest-pinned arm64 | fresh vol | 3 mutations</text>
+<path d="M245 207v24m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<text x="256" y="223" text-anchor="start" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">host.docker.internal:8340/v1</text>
+<rect x="42" y="236" width="406" height="58" rx="9" fill="#edf3fa"/>
+<text x="245" y="258" text-anchor="middle" font-family="DejaVu Sans" font-size="13.0" font-weight="700" fill="#235895">gtr-t5-base endpoint (127.0.0.1:8340)</text>
+<text x="245" y="276" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">CPU float32 | bearer auth | output dim=768</text>
+<path d="M245 297v24m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<text x="256" y="313" text-anchor="start" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">stop container -&gt; quiesced volume</text>
+<rect x="42" y="326" width="406" height="58" rx="9" fill="#f4f7f9"/>
+<text x="245" y="348" text-anchor="middle" font-family="DejaVu Sans" font-size="13.0" font-weight="700" fill="#112d41">store_probe.py (ro, complete)</text>
+<text x="245" y="366" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">Chroma: 2 collections, dim=768, n=2 vec</text>
+<rect x="42" y="402" width="406" height="58" rx="9" fill="#fdf6e7"/>
+<text x="245" y="424" text-anchor="middle" font-family="DejaVu Sans" font-size="12.2" font-weight="700" fill="#8a5300">Batch sizes observed: [1, 1, 1, 1]</text>
+<text x="245" y="444" text-anchor="middle" font-family="DejaVu Sans" font-size="10.8" font-weight="400" fill="#5a6b78">Multi-input batching observed: false</text>
+<text x="718" y="134" text-anchor="middle" font-family="DejaVu Sans" font-size="14.5" font-weight="700" fill="#112d41">Endpoint latency (ms) &amp; prompt tokens</text>
+<line x1="518" y1="428.0" x2="948" y2="428.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="508" y="432.0" text-anchor="end" font-family="DejaVu Sans" font-size="11.4" font-weight="400" fill="#5a6b78">0</text>
+<line x1="518" y1="371.0" x2="948" y2="371.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="508" y="375.0" text-anchor="end" font-family="DejaVu Sans" font-size="11.4" font-weight="400" fill="#5a6b78">50</text>
+<line x1="518" y1="314.0" x2="948" y2="314.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="508" y="318.0" text-anchor="end" font-family="DejaVu Sans" font-size="11.4" font-weight="400" fill="#5a6b78">100</text>
+<line x1="518" y1="257.0" x2="948" y2="257.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="508" y="261.0" text-anchor="end" font-family="DejaVu Sans" font-size="11.4" font-weight="400" fill="#5a6b78">150</text>
+<line x1="518" y1="200.0" x2="948" y2="200.0" stroke="#dfe6ec" stroke-width="1"/>
+<text x="508" y="204.0" text-anchor="end" font-family="DejaVu Sans" font-size="11.4" font-weight="400" fill="#5a6b78">200</text>
+<rect x="550.0" y="231.2" width="52" height="196.8" rx="3" fill="#235895"/>
+<text x="576" y="224.2" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">172.6</text>
+<text x="576" y="209.2" text-anchor="middle" font-family="DejaVu Sans" font-size="9.6" font-weight="400" fill="#5a6b78">43 tok</text>
+<text x="576" y="448.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">Ingest</text>
+<text x="576" y="464.0" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">Astro</text>
+<rect x="656.0" y="370.7" width="52" height="57.3" rx="3" fill="#00695c"/>
+<text x="682" y="363.7" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">50.2</text>
+<text x="682" y="348.7" text-anchor="middle" font-family="DejaVu Sans" font-size="9.6" font-weight="400" fill="#5a6b78">11 tok</text>
+<text x="682" y="448.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">Query</text>
+<text x="682" y="464.0" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">Astro</text>
+<rect x="762.0" y="391.0" width="52" height="37.0" rx="3" fill="#235895"/>
+<text x="788" y="384.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">32.5</text>
+<text x="788" y="369.0" text-anchor="middle" font-family="DejaVu Sans" font-size="9.6" font-weight="400" fill="#5a6b78">41 tok</text>
+<text x="788" y="448.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">Ingest</text>
+<text x="788" y="464.0" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">Bakery</text>
+<rect x="868.0" y="393.6" width="52" height="34.4" rx="3" fill="#00695c"/>
+<text x="894" y="386.6" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">30.2</text>
+<text x="894" y="371.6" text-anchor="middle" font-family="DejaVu Sans" font-size="9.6" font-weight="400" fill="#5a6b78">13 tok</text>
+<text x="894" y="448.0" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="700" fill="#112d41">Query</text>
+<text x="894" y="464.0" text-anchor="middle" font-family="DejaVu Sans" font-size="10.2" font-weight="400" fill="#5a6b78">Bakery</text>
+<rect x="42" y="496" width="916" height="58" rx="9" fill="#f4f7f9"/>
+<text x="500" y="518" text-anchor="middle" font-family="DejaVu Sans" font-size="11.8" font-weight="700" fill="#112d41">Functional pass: 2/2 docs retrieved | 4 unique request_ids | 0 PrivacyLogger leaks | Blue=ingest, Green=query (batch=1).</text>
+<text x="500" y="540" text-anchor="middle" font-family="DejaVu Sans" font-size="10.5" font-weight="400" fill="#5a6b78">Attribution: temporal byte-offset window only (no correlation header). NOT retrieval quality, deletion, or Dify/RAGFlow/Java 1 compatibility.</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="11.0" font-weight="400" fill="#112d41">Source: open-webui-gtr-t5-base-int-001/{integration-summary,store-probe-summary}.json (upstream_revision_verified=false).</text>
+</svg>

@@ -1,0 +1,190 @@
+{
+  "attribution_limitation": "Open WebUI v0.13.5 does not forward ML1 request-correlation headers to the embedding endpoint. Events are associated with ingestion and query phases by non-overlapping newline-terminated byte offsets on a dedicated fresh log during single-client sequential execution; this is temporal association, not independently proven per-request attribution.",
+  "attribution_method": "temporal_window_only_not_correlation_header",
+  "cross_app_compatibility_claimed": false,
+  "delete_requests_sent": 0,
+  "deletion_effectiveness_claimed": false,
+  "deployment_architecture": "arm64",
+  "deployment_container_id_short": "b62a5c342347",
+  "deployment_identity_ok": true,
+  "deployment_image_id": "sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22",
+  "documents": [
+    {
+      "app_file_hash_matches_extracted": true,
+      "content_sha256": "9607d0028a1daef187542cbd40fe768f86a971a029969e53982ba2b426985859",
+      "distance": 0.9120750725269318,
+      "distances_present": true,
+      "doc_key": "astronomy",
+      "file_detail_verified": true,
+      "file_id": "56653351-b8ce-4bc2-910d-6b63e21025c9",
+      "filename": "p08b_int_astronomy_note.txt",
+      "ingest": {
+        "batch_size": 1,
+        "http_200_embed_events": 1,
+        "latency_ms": 172.604,
+        "non_200_embed_events": 0,
+        "norm_max": 1.0,
+        "norm_min": 1.0,
+        "prompt_tokens": 43,
+        "request_id": "bb40e8b9b98042f58ef7d43dd4ea4e9b"
+      },
+      "matched_chunk_ids": [
+        "26124667-f859-4232-a2d8-7a7bdb85f406"
+      ],
+      "meta_file_hash_matches_upload": true,
+      "ok": true,
+      "processing_state": "completed",
+      "query": {
+        "batch_size": 1,
+        "http_200_embed_events": 1,
+        "latency_ms": 50.247,
+        "non_200_embed_events": 0,
+        "norm_max": 1.0,
+        "norm_min": 1.0,
+        "prompt_tokens": 11,
+        "request_id": "2506412e4bb94a039b574755bcd399a5"
+      },
+      "query_response_keys": [
+        "distances",
+        "documents",
+        "ids",
+        "metadatas"
+      ],
+      "query_status": 200,
+      "retrieval_ok": true,
+      "retrieval_result_count": 1,
+      "upload_outcome": "acknowledged",
+      "upload_status": 200
+    },
+    {
+      "app_file_hash_matches_extracted": true,
+      "content_sha256": "7337d25a668311bc0e5a12c05f3b877d235db3a2ecd3add71655a1896db79eec",
+      "distance": 0.8953793346881866,
+      "distances_present": true,
+      "doc_key": "bakery",
+      "file_detail_verified": true,
+      "file_id": "52df3740-74a6-4f52-8295-98562fee40fe",
+      "filename": "p08b_int_bakery_note.txt",
+      "ingest": {
+        "batch_size": 1,
+        "http_200_embed_events": 1,
+        "latency_ms": 32.488,
+        "non_200_embed_events": 0,
+        "norm_max": 1.0,
+        "norm_min": 1.0,
+        "prompt_tokens": 41,
+        "request_id": "37218cd4dcc64f05bc913f5ea273e6b8"
+      },
+      "matched_chunk_ids": [
+        "a62ec535-aa10-48a5-b82e-b58167078a51"
+      ],
+      "meta_file_hash_matches_upload": true,
+      "ok": true,
+      "processing_state": "completed",
+      "query": {
+        "batch_size": 1,
+        "http_200_embed_events": 1,
+        "latency_ms": 30.162,
+        "non_200_embed_events": 0,
+        "norm_max": 1.0,
+        "norm_min": 1.0,
+        "prompt_tokens": 13,
+        "request_id": "f45af8d49eb649d3ab1865a6043ad8ba"
+      },
+      "query_response_keys": [
+        "distances",
+        "documents",
+        "ids",
+        "metadatas"
+      ],
+      "query_status": 200,
+      "retrieval_ok": true,
+      "retrieval_result_count": 1,
+      "upload_outcome": "acknowledged",
+      "upload_status": 200
+    }
+  ],
+  "embed_base_url": "http://host.docker.internal:8340/v1",
+  "embedding_config_keys": [
+    "ENABLE_ASYNC_EMBEDDING",
+    "RAG_EMBEDDING_BATCH_SIZE",
+    "RAG_EMBEDDING_CONCURRENT_REQUESTS",
+    "RAG_EMBEDDING_CONTENT_PREFIX",
+    "RAG_EMBEDDING_ENGINE",
+    "RAG_EMBEDDING_MODEL",
+    "RAG_EMBEDDING_QUERY_PREFIX",
+    "azure_openai_config",
+    "ollama_config",
+    "openai_config",
+    "status"
+  ],
+  "embedding_config_status_present": true,
+  "endpoint_corrupt_json_object_lines": 0,
+  "endpoint_lifecycle_events": [
+    "model_ready",
+    "service_listening",
+    "service_shutdown"
+  ],
+  "endpoint_non_json_stderr_lines": 5,
+  "endpoint_output_dim": 768,
+  "endpoint_privacy_logger_leaks": 0,
+  "endpoint_ready_summary": {
+    "auth_mode": "bearer",
+    "device": "cpu",
+    "dimension": 768,
+    "effective_normalization": "l2_normalized_by_pipeline_and_encode",
+    "execution_mode": "research",
+    "load_mode": "eager",
+    "local_file_integrity": "verified",
+    "manifest_completeness": "complete",
+    "manifest_verified": true,
+    "max_seq_length": 512,
+    "model_source_provenance": "matched_recorded_hf_lfs_digests",
+    "offline_mode": true,
+    "pipeline_has_normalize_module": true,
+    "requested_dtype": "float32",
+    "requested_normalize_embeddings": true,
+    "research_ready": true,
+    "status": "ready",
+    "synthetic_only": false,
+    "truncation_policy": "truncate",
+    "upstream_revision_verified": false
+  },
+  "endpoint_stderr_future_warning_contains_local_path": true,
+  "expected_device": "cpu",
+  "expected_dtype": "float32",
+  "expected_max_seq_length": 512,
+  "expected_model": "sentence-transformers/gtr-t5-base",
+  "expected_revision": "9801579ce813fb37541e6098dffd17959fffcd6e",
+  "functional_compatibility_only": true,
+  "host_docker_internal_reached_host_loopback": true,
+  "initial_docker29_network_absent_check_failed": [
+    "network_check_failed:docker_unrecognized"
+  ],
+  "multi_input_batching_observed": false,
+  "mutations_sent": 3,
+  "observed_batch_sizes_all": [
+    1,
+    1,
+    1,
+    1
+  ],
+  "observed_request_ids": [
+    "bb40e8b9b98042f58ef7d43dd4ea4e9b",
+    "2506412e4bb94a039b574755bcd399a5",
+    "37218cd4dcc64f05bc913f5ea273e6b8",
+    "f45af8d49eb649d3ab1865a6043ad8ba"
+  ],
+  "owui_port": 8318,
+  "pre_creation_absent_v2_ok": true,
+  "pre_creation_freshness_verified": true,
+  "project": "ml1-owui-embed-int-01",
+  "retrieval_quality_claimed": false,
+  "run_id": "open-webui-gtr-t5-base-int-001",
+  "schema_version": 1,
+  "stored_vector_dim_online": null,
+  "stored_vector_dim_quiesced_probe": 768,
+  "verdict": "passed",
+  "volume": "ml1-owui-embed-int-01_data",
+  "volume_created_at": "2027-01-02T09:11:33Z"
+}

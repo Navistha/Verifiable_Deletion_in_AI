@@ -1,0 +1,122 @@
+{
+  "areas": {
+    "cache": {
+      "bytes": 277045771,
+      "files": 83,
+      "latest_mtime_utc": "2026-11-25T09:40:07Z"
+    },
+    "uploads": {
+      "bytes": 369,
+      "files": 2,
+      "latest_mtime_utc": "2027-01-02T09:12:21Z"
+    },
+    "vector_db": {
+      "bytes": 848200,
+      "files": 9,
+      "latest_mtime_utc": "2027-01-02T09:12:21Z"
+    },
+    "webui.db": {
+      "bytes": 876544,
+      "files": 1,
+      "latest_mtime_utc": "2027-01-02T09:11:55Z"
+    },
+    "webui.db-shm": {
+      "bytes": 32768,
+      "files": 1,
+      "latest_mtime_utc": "2027-01-02T09:12:20Z"
+    },
+    "webui.db-wal": {
+      "bytes": 82432,
+      "files": 1,
+      "latest_mtime_utc": "2027-01-02T09:12:21Z"
+    }
+  },
+  "chroma_db": {
+    "chroma_counts": "counted",
+    "collections": [
+      {
+        "dimension": 768,
+        "embeddings": 1,
+        "name": "file-52df3740-74a6-4f52-8295-98562fee40fe"
+      },
+      {
+        "dimension": 768,
+        "embeddings": 1,
+        "name": "file-56653351-b8ce-4bc2-910d-6b63e21025c9"
+      }
+    ],
+    "open_mode": "ro",
+    "path": "vector_db/chroma.sqlite3",
+    "side_files": []
+  },
+  "collections_count": 2,
+  "embeddings_total": 2,
+  "files_truncated": false,
+  "observation": {
+    "absence_claims": {
+      "not_itemized_areas": [
+        "cache"
+      ],
+      "reasons": [],
+      "scope": "files, SQLite tables and Chroma collections in the itemized areas of this volume, as listed through Docker; the deployment identity must pass separately",
+      "supported": true
+    },
+    "completeness": "complete",
+    "snapshot": "quiesced"
+  },
+  "probe_python": "3.12.16",
+  "project": "ml1-owui-embed-int-01",
+  "schema_version": 1,
+  "sqlite_library": "3.46.1",
+  "stored_vector_dims_observed": [
+    768
+  ],
+  "symlinks_skipped": 30,
+  "top_level": [
+    {
+      "name": "cache",
+      "type": "dir"
+    },
+    {
+      "name": "uploads",
+      "type": "dir"
+    },
+    {
+      "name": "vector_db",
+      "type": "dir"
+    },
+    {
+      "name": "webui.db",
+      "type": "file"
+    },
+    {
+      "name": "webui.db-shm",
+      "type": "file"
+    },
+    {
+      "name": "webui.db-wal",
+      "type": "file"
+    }
+  ],
+  "totals": {
+    "bytes": 278886084,
+    "files": 97
+  },
+  "unreadable_count": 0,
+  "volume": "ml1-owui-embed-int-01_data",
+  "webui_db": {
+    "open_mode": "ro",
+    "path": "webui.db",
+    "side_files": [
+      "-shm",
+      "-wal"
+    ],
+    "tables_selected": {
+      "chat": 0,
+      "document": 0,
+      "file": 2,
+      "knowledge": 0,
+      "user": 1
+    }
+  }
+}

@@ -726,6 +726,82 @@ def p08b_real_model_smoke_plot() -> None:
           note_size=11.4)
 
 
+def p08b_owui_integration_plot():
+    """Plot verified live Open WebUI v0.13.5 <-> local gtr-t5-base functional integration."""
+    int_path = OUT.parents[2] / "experiments/ml1/open-webui-gtr-t5-base-int-001/integration-summary.json"
+    sp_path = OUT.parents[2] / "experiments/ml1/open-webui-gtr-t5-base-int-001/store-probe-summary.json"
+    integ = json.loads(int_path.read_text(encoding="utf-8"))
+    sp_doc = json.loads(sp_path.read_text(encoding="utf-8"))
+
+    docs = integ["documents"]
+    phases = []
+    for d in docs:
+        short = "Astro" if d["doc_key"] == "astronomy" else d["doc_key"].capitalize()
+        phases.append((f"Ingest\n{short}", d["ingest"]["latency_ms"], d["ingest"]["prompt_tokens"], BLUE))
+        phases.append((f"Query\n{short}", d["query"]["latency_ms"], d["query"]["prompt_tokens"], GREEN))
+
+    max_lat = max(p[1] for p in phases)
+    y_max = 200.0 if max_lat <= 200.0 else float(int(max_lat / 50.0) + 1) * 50.0
+    y_base = 428.0
+    chart_h = 228.0
+
+    # Left panel: verified isolated architecture & quiesced store check
+    body = [
+        label(245, 134, "Isolated live path (0 DELETE)", 14.5, INK, 700),
+        box(42, 152, 406, 52, "#e6f4f1"),
+        label(245, 173, f"Open WebUI v0.13.5 (127.0.0.1:{integ['owui_port']})", 13.0, GREEN, 700),
+        label(245, 192, f"digest-pinned arm64 | fresh vol | {integ['mutations_sent']} mutations", 10.8, MUTED, 400),
+        f'<path d="M245 207v24m-6 -6l6 6 6 -6" stroke="{INK}" fill="none" stroke-width="2"/>',
+        label(256, 223, "host.docker.internal:8340/v1", 10.2, MUTED, 400, "start"),
+        box(42, 236, 406, 58, "#edf3fa"),
+        label(245, 258, f"gtr-t5-base endpoint (127.0.0.1:8340)", 13.0, BLUE, 700),
+        label(245, 276, f"CPU {integ['expected_dtype']} | bearer auth | output dim={integ['endpoint_output_dim']}", 10.8, MUTED, 400),
+        f'<path d="M245 297v24m-6 -6l6 6 6 -6" stroke="{INK}" fill="none" stroke-width="2"/>',
+        label(256, 313, "stop container -> quiesced volume", 10.2, MUTED, 400, "start"),
+        box(42, 326, 406, 58, "#f4f7f9"),
+        label(245, 348, f"store_probe.py (ro, {sp_doc['observation']['completeness']})", 13.0, INK, 700),
+        label(245, 366, f"Chroma: {sp_doc['collections_count']} collections, dim={integ['stored_vector_dim_quiesced_probe']}, n={sp_doc['embeddings_total']} vec", 10.8, MUTED, 400),
+        box(42, 402, 406, 58, "#fdf6e7"),
+        label(245, 424, f"Batch sizes observed: {integ['observed_batch_sizes_all']}", 12.2, AMBER, 700),
+        label(245, 444, f"Multi-input batching observed: {str(integ['multi_input_batching_observed']).lower()}", 10.8, MUTED, 400),
+
+        # Right panel: measured per-phase endpoint latency (ms)
+        label(718, 134, "Endpoint latency (ms) & prompt tokens", 14.5, INK, 700),
+    ]
+    for tick in range(0, int(y_max) + 1, 50):
+        yy = y_base - (tick / y_max) * chart_h
+        body.append(f'<line x1="518" y1="{yy:.1f}" x2="948" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(508, yy + 4, str(tick), 11.4, MUTED, 400, "end"))
+
+    for i, (lbl, lat_ms, tok, color) in enumerate(phases):
+        cx = 576 + i * 106
+        bh = (lat_ms / y_max) * chart_h
+        body += [
+            f'<rect x="{cx - 26:.1f}" y="{y_base - bh:.1f}" width="52" height="{bh:.1f}" rx="3" fill="{color}"/>',
+            label(cx, round(y_base - bh - 7, 1), f"{lat_ms:.1f}", 11.0, INK, 700),
+            label(cx, round(y_base - bh - 22, 1), f"{tok} tok", 9.6, MUTED, 400),
+        ]
+        l1, l2 = lbl.split("\n")
+        body += [label(cx, y_base + 20, l1, 11.0, INK, 700), label(cx, y_base + 36, l2, 10.2, MUTED, 400)]
+
+    n_req = len(integ["observed_request_ids"])
+    body += [
+        box(42, 496, 916, 58, "#f4f7f9"),
+        label(500, 518,
+              f"Functional pass: {len(docs)}/2 docs retrieved | {n_req} unique request_ids | 0 PrivacyLogger leaks | Blue=ingest, Green=query (batch=1).",
+              11.8, INK, 700),
+        label(500, 540,
+              "Attribution: temporal byte-offset window only (no correlation header). NOT retrieval quality, deletion, or Dify/RAGFlow/Java 1 compatibility.",
+              10.5, MUTED, 400),
+    ]
+    write("p08b-owui-integration.svg",
+          "Live Open WebUI v0.13.5 <-> local gtr-t5-base integration",
+          "FUNCTIONAL COMPATIBILITY ONLY   /   2 SYNTHETIC DOCS   /   0 DELETE",
+          body,
+          "Source: open-webui-gtr-t5-base-int-001/{integration-summary,store-probe-summary}.json (upstream_revision_verified=false).",
+          note_size=11.0)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
@@ -735,6 +811,7 @@ if __name__ == "__main__":
     clock_jitter_plot()
     t0_c1_c2_consistency_plot()
     p08b_real_model_smoke_plot()
+    p08b_owui_integration_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],

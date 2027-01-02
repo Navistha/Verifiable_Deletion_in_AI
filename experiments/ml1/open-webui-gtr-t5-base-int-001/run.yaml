@@ -1,0 +1,202 @@
+run_id: open-webui-gtr-t5-base-int-001
+owner: ml1
+date: "2027-01-02"
+week: 3
+milestone: P08b
+purpose: >-
+  Disposable isolated functional integration check verifying that Open WebUI v0.13.5
+  (pinned digest) calls the local research-mode sentence-transformers/gtr-t5-base
+  OpenAI-compatible /v1/embeddings endpoint over loopback-bound host networking,
+  ingests two newly generated harmless synthetic text files, returns matching
+  retrieval chunks, and persists 768-dimensional vectors in embedded Chroma.
+status: passed_functional_compatibility_only
+base_commit: 50fe2cbb2409e50709f6b4564a1dbd773db8ee22
+worktree_uncommitted: true
+research_log_entry: ML1-056
+
+scope_and_non_claims:
+  functional_compatibility_only: true
+  delete_requests_sent: 0
+  pilot_resources_touched: false
+  historical_canaries_used: false
+  cross_app_compatibility_claimed: false
+  dify_tested: false
+  ragflow_tested: false
+  java1_tested: false
+  retrieval_quality_claimed: false
+  multi_input_batching_demonstrated: false
+  deletion_effectiveness_claimed: false
+  upstream_revision_verified: false
+  academic_peer_review_or_supervisor_approval: false
+
+environment:
+  host_os: macOS (Apple Silicon arm64)
+  host_python_checker: "3.11.15"
+  docker_server_version: "29.3.1"
+  docker_architecture: aarch64
+  docker_mem_bytes: 8217059328
+  docker_ncpu: 10
+  container_python_probe: "3.12.16"
+  container_sqlite_version: "3.46.1"
+  embedding_python_venv: "3.11.15 (existing P08b lock uv.lock 27dcfce6396e257f8e66c6674c399ef44c51b737b5599a627877961c5d558940)"
+  downloads_or_installs_performed: false
+
+application:
+  name: open-webui
+  version: "0.13.5"
+  image_ref: "ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22"
+  source_revision: "926f826eaef6179c092a936eede6c7363e425975"
+  compose_file: "ml/apps-audit/deployments/open-webui/compose.embeddings-integration.yaml"
+  compose_project: "ml1-owui-embed-int-01"
+  volume: "ml1-owui-embed-int-01_data"
+  host_binding: "127.0.0.1:8318 -> 8080/tcp"
+  container_id_short: "b62a5c342347"
+  volume_created_at: "2027-01-02T09:11:33Z"
+  volume_preserved_after_stop: true
+  post_stop_state: "exited (exit 0, OOMKilled=false)"
+  unrelated_containers_untouched:
+    - "11 existing ML1 containers (all Exited 0)"
+    - "2 unrelated local non-ML1 containers (remained running/healthy)"
+
+embedding_endpoint:
+  model_id: "sentence-transformers/gtr-t5-base"
+  model_revision: "9801579ce813fb37541e6098dffd17959fffcd6e"
+  manifest_sha256: "12f96c9ce4d6d25df93bc242155db6a1f980e1355c112b1cb331286d08e155ca"
+  manifest_entries_sha256: "dc0a4db07c208c9404b104ad3f93d1a15e5ae1c7a232e06c64664a1d69530113"
+  manifest_files_verified: 12
+  manifest_total_bytes: 223813433
+  model_source_provenance: "matched_recorded_hf_lfs_digests"
+  upstream_revision_verified: false
+  execution_mode: research
+  auth_mode: bearer
+  offline_mode: true
+  synthetic_only: false
+  host_binding: "127.0.0.1:8340"
+  container_configured_base_url: "http://host.docker.internal:8340/v1"
+  host_docker_internal_reached_host_loopback: true
+  device: cpu
+  requested_dtype: float32
+  dimension: 768
+  max_seq_length: 512
+  load_mode: eager
+  truncation_policy: truncate
+  effective_normalization: "l2_normalized_by_pipeline_and_encode"
+
+implementation_sha256:
+  compose_embeddings_integration_yaml: "1b5a2d20ef6012631a072318852280fadd0ef40edbeed8bf22a90d0af059ed74"
+  integration_embeddings_check_py: "45c953c2cb5161e741248d4cfa685750a91678c9f4faf02010c08b7c560b0e5d"
+  test_integration_embeddings_check_py: "9c60a8631e6646680418f53186abd86812af381772901a8dc6a07a5eec9e1eb7"
+  deploycheck_py: "5a4bef1557f498208fd1b8357817490f1b63bfac8a45c61b65e89cd9c7abd49b"
+  openwebui_check_py: "73aa13b416df029c0739a15a23936f3023292d3d1a5fc5bcefded68ed7f5177b"
+  openwebui_seed_py: "524e5968fc022ee66ea915deeb65978d956ba842ac21875b04cc11a50c1e372c"
+  store_probe_py: "f1fc8da6d54d0b6d2893efdbbadc857d5bcd575a950ed80a07ece1d59457c5d1"
+  embeddings_server_py: "58c1f4723aea821ed6101dbd6707a3e12b7555267fe155c9df4ad5001a9b5fb2"
+  embeddings_service_py: "b2e182f03983371121b9e4eb2dc07f9b5a564df085c89b2f4d1fdfc4bfe45394"
+  embeddings_backends_py: "86f7c7e70dc9b244c9e210622a38d9c1af15d7e40ec8577da4f064969bb116e7"
+
+artifacts:
+  integration_summary_json: "experiments/ml1/open-webui-gtr-t5-base-int-001/integration-summary.json"
+  integration_summary_sha256: "f988a7aba8ed200b669fc89a0c73d79c366b8f13e2656fa3062366c1035b8cdd"
+  store_probe_summary_json: "experiments/ml1/open-webui-gtr-t5-base-int-001/store-probe-summary.json"
+  store_probe_summary_sha256: "c8db896f095d3c2c4eb517c55712ed2823d80a11f3597f920e753aa0ce7696f0"
+
+measurements:
+  embed_ready_wait_s: 0.514
+  owui_up_to_healthy_s: 26.687
+  owui_stop_s: 3.466
+  owui_ram_during_run: "1.058 GiB / 3 GiB"
+  owui_cpu_during_run: "0.68%"
+  host_free_kib_pre_create: 13687328
+  host_free_kib_running: 12113256
+  host_free_kib_post_stop: 11228644
+  host_disk_attribution_note: "Host free disk fluctuates with macOS memory/swap and unrelated processes; do not attribute the entire host delta solely to Open WebUI."
+  docker_raw_allocated_bytes_pre: 13956694016
+  docker_raw_allocated_bytes_running: 14239543296
+  docker_raw_allocated_bytes_post_stop: 14295801856
+  docker_raw_delta_bytes_total: 339107840
+  mutations_sent: 3
+  endpoint_output_dim: 768
+  stored_vector_dim_quiesced_probe: 768
+  chroma_collections_count: 2
+  chroma_embeddings_total: 2
+  chroma_open_mode: ro
+  webui_db_open_mode: ro
+  webui_db_side_files: ["-shm", "-wal"]
+  webui_db_tables_selected:
+    user: 1
+    file: 2
+    knowledge: 0
+    chat: 0
+  volume_totals_files: 97
+  volume_totals_bytes: 278886084
+  store_probe_completeness: complete
+  store_probe_snapshot: quiesced
+  observed_batch_sizes_all: [1, 1, 1, 1]
+  multi_input_batching_observed: false
+  endpoint_lifecycle_events: ["model_ready", "service_listening", "service_shutdown"]
+  endpoint_corrupt_json_object_lines: 0
+  endpoint_non_json_stderr_lines: 5
+  endpoint_privacy_logger_leaks: 0
+  observed_request_ids:
+    - "bb40e8b9b98042f58ef7d43dd4ea4e9b"
+    - "2506412e4bb94a039b574755bcd399a5"
+    - "37218cd4dcc64f05bc913f5ea273e6b8"
+    - "f45af8d49eb649d3ab1865a6043ad8ba"
+
+verified_api_contracts_observed:
+  get_retrieval_embedding_status_field_present: true
+  get_retrieval_embedding_keys:
+    - ENABLE_ASYNC_EMBEDDING
+    - RAG_EMBEDDING_BATCH_SIZE
+    - RAG_EMBEDDING_CONCURRENT_REQUESTS
+    - RAG_EMBEDDING_CONTENT_PREFIX
+    - RAG_EMBEDDING_ENGINE
+    - RAG_EMBEDDING_MODEL
+    - RAG_EMBEDDING_QUERY_PREFIX
+    - azure_openai_config
+    - ollama_config
+    - openai_config
+    - status
+  post_retrieval_query_doc_keys: ["distances", "documents", "ids", "metadatas"]
+
+limitations_and_notes:
+  - "Pre-creation network-absence check initially failed against Docker 29.3.1 wording ('network <name> not found'); preserved failed output privately, updated checker to match exact network name, added regression test, and re-verified all_absent=true before creating resources."
+  - "Open WebUI v0.13.5 does not forward ML1 request-correlation headers to the embedding endpoint; phase-to-event linkage uses non-overlapping newline-terminated byte offsets on a dedicated fresh log during single-client sequential execution (temporal association only, not independently proven per-request attribution)."
+  - "All four observed /v1/embeddings calls had batch_size=1; multi-input batching was not exercised by these two single-chunk documents despite RAG_EMBEDDING_BATCH_SIZE=8."
+  - "One Python FutureWarning from sentence-transformers/backends.py (renamed get_sentence_embedding_dimension) appeared on raw endpoint stderr outside PrivacyLogger JSONL and included the local worktree path. Raw stderr logs stay private; PrivacyLogger JSONL had zero leaks of secrets, emails, document text, or paths."
+  - "Single Apple M4 host, CPU float32, two newly generated harmless text documents only. Not a retrieval-quality evaluation, throughput benchmark, deletion experiment, or Dify/RAGFlow/Java 1 compatibility proof."
+
+post_run_corrections:
+  date: "2027-01-02"
+  research_log_entry: ML1-057
+  executed_implementation_preserved: true
+  executed_integration_checker_v3_sha256: "45c953c2cb5161e741248d4cfa685750a91678c9f4faf02010c08b7c560b0e5d"
+  corrected_integration_checker_v4_sha256: "fa9f25b652eeb9d62727265d20a05fdd6f323c7018fc956f407f9f6d6a2752af"
+  corrected_test_file_v4_sha256: "8b204961b70524c34c2f0f2ba4b7aa2bfdd4de7bbf6d7948d14b9ad75f806957"
+  volume_created_at_transcription_fix: >-
+    Corrected run.yaml volume_created_at from 2027-01-02T09:11:34Z to
+    2027-01-02T09:11:33Z to match the preserved live-integration-report.json and
+    integration-summary.json verbatim (exact freshness lead time: 22.0 s from
+    2027-01-02T09:11:11Z to 2027-01-02T09:11:33Z, within the 1800.0 s default policy).
+  unrelated_service_name_sanitization: >-
+    Replaced unrelated local non-ML1 service names in public records with neutral
+    descriptions; original private logs/evidence preserved unchanged.
+  retrospective_v4_validation:
+    docker_rerun_performed: false
+    freshness_evidence_valid: true
+    checked_utc: "2027-01-02T09:11:11Z"
+    volume_created_at: "2027-01-02T09:11:33Z"
+    reference_utc_report_mtime: "2027-01-02T09:12:21Z"
+    lead_time_s: 22.0
+    max_freshness_lead_s: 1800.0
+    validated_checks_count: 4
+    all_four_phase_log_states: "passed"
+    note: >-
+      Validates preserved historical evidence against v4 rules read-only; does NOT
+      claim the v4 checker executed during the historical live run.
+  external_review_v3: >-
+    Independent automated technical verification on Linux Python 3.12.16 confirmed
+    v3 archive checksums (47/47), 167/30/15 tests, runs 001 and 002, recorded hashes,
+    4 distinct request IDs, 2 Chroma collections matching uploaded file IDs at 768-dim,
+    and byte-identical SVG regeneration. Technical verification only; NOT academic
+    peer review, supervisor approval, or an independent live Docker rerun.

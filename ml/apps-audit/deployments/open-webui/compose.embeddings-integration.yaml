@@ -1,0 +1,67 @@
+# ML 1 disposable functional integration config: Open WebUI v0.13.5 <-> local gtr-t5-base endpoint (P08b).
+# Functional compatibility ONLY — separate from compose.yaml and all pilot volumes/projects.
+# NEVER reuse ml1-open-webui, ml1-open-webui_data, ports 8310-8317, or existing pilot seeds/markers.
+# NEVER print `docker compose config` without `--quiet` (it prints secret keys).
+#
+# Connectivity note (narrowest supported Docker-to-host path):
+#   - On macOS Docker Desktop, test `http://host.docker.internal:8340/v1` with the host endpoint
+#     still bound to `127.0.0.1:8340` (unverified until Docker Desktop is running).
+#   - On Linux Docker Engine, bind the host endpoint strictly to the bridge gateway IP (NOT 0.0.0.0)
+#     with `--allow-non-loopback` and mandatory bearer auth (`>=32`-char key in env only).
+name: ml1-owui-embed-int-01
+
+services:
+  open-webui:
+    # Same multi-platform index digest verified for Open WebUI v0.13.5 (commit 926f826e).
+    image: ghcr.io/open-webui/open-webui:v0.13.5@sha256:e0dc5a8bf5c71cadf339d1e7b9408b357da75fb2854f82cad57a1609fadf2a22
+    restart: "no"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      # Loopback only; distinct provisional integration port inside ML 1 block 8300-8399.
+      - "127.0.0.1:${ML1_OPEN_WEBUI_INT_PORT:-8318}:8080"
+    volumes:
+      # Fresh isolated volume -> fresh 768-dim Chroma collections (never mixes 384-dim collections).
+      - data:/app/backend/data
+    environment:
+      WEBUI_SECRET_KEY: ${WEBUI_SECRET_KEY:?Set WEBUI_SECRET_KEY in local ignored env file}
+      # Offline app defaults (no HF downloads, no update checks, no chat LLM APIs).
+      OFFLINE_MODE: "true"
+      HF_HUB_OFFLINE: "1"
+      ENABLE_VERSION_UPDATE_CHECK: "false"
+      ENABLE_OLLAMA_API: "false"
+      ENABLE_OPENAI_API: "false"
+      # Embedded Chroma with OpenAI-compatible RAG embeddings routed to local gtr-t5-base endpoint.
+      VECTOR_DB: "chroma"
+      RAG_EMBEDDING_ENGINE: "openai"
+      RAG_OPENAI_API_BASE_URL: "${ML1_RAG_OPENAI_API_BASE_URL:-http://host.docker.internal:8340/v1}"
+      RAG_OPENAI_API_KEY: "${ML1_EMBED_API_KEY:?Set ML1_EMBED_API_KEY in local ignored env file}"
+      RAG_EMBEDDING_MODEL: "sentence-transformers/gtr-t5-base"
+      RAG_EMBEDDING_BATCH_SIZE: "8"
+      # Keep env vars authoritative so admin UI state cannot silently override configuration.
+      ENABLE_PERSISTENT_CONFIG: "false"
+      WEBUI_AUTH: "true"
+      ENABLE_SIGNUP: "false"
+      DEFAULT_USER_ROLE: "pending"
+      ENABLE_COMMUNITY_SHARING: "false"
+      ENABLE_WEB_SEARCH: "false"
+      ENABLE_IMAGE_GENERATION: "false"
+      ENABLE_GOOGLE_DRIVE_INTEGRATION: "false"
+      ENABLE_ONEDRIVE_INTEGRATION: "false"
+      ENABLE_OTEL: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://localhost:$${PORT:-8080}/health | jq -ne 'input.status == true' || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    stop_grace_period: 30s
+    mem_limit: ${ML1_OPEN_WEBUI_MEM_LIMIT:-3g}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  data: {}
