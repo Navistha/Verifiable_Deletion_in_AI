@@ -1,0 +1,164 @@
+# ML 1 · Nehal. Controlled offline real-model validation run 002 using the hardened validator harness (P08b).
+# Research log ML1-054. Synthetic harmless sentences only: zero app data, zero pilot evidence, zero real canaries.
+owner: ml1
+run_id: gtr-t5-base-p08b-002
+git_commit: 50fe2cbb2409e50709f6b4564a1dbd773db8ee22  # base commit (uncommitted validator-hardening & offline integration prep changes)
+harness:
+  path: experiments/ml1/gtr-t5-base-p08b-001/validate_real_model.py
+  sha256: 20815778a8f3ad842b85c5ee93effbb0e5e3dc27e744dd389f44e7916d258e05
+  tests_path: experiments/ml1/gtr-t5-base-p08b-001/test_validate_real_model.py
+  tests_sha256: 92246426e7a96cfe1a576393d1db58ca7d5adb2b4d199da29ad121183c29ff91
+  report_schema_version: 2
+  supersedes_validator_sha256: 7ec710a176421393689f401b8ca1de7f5b7238bad3195589808c00747908abec  # published 50fe2cb harness
+  original_run001_script_sha256: 5c16d8c428237b4a7603abeb62ea78487d43818f305f015eb8fe779191c93c0a
+command: >-
+  <embeddings-.venv>/bin/python -B experiments/ml1/gtr-t5-base-p08b-001/validate_real_model.py
+  --repo-root <worktree>
+  --model-dir shared/ml1/models/gtr-t5-base
+  --manifest shared/ml1/models/gtr-t5-base-manifest.json
+  --out experiments/ml1/gtr-t5-base-p08b-002/validation-summary.json
+  --host 127.0.0.1 --port 8340 --device cpu --dtype float32 --cpu-threads 4
+  --warmup 3 --iterations 10 --batch-sizes 1,8,16
+configuration:
+  date_utc: "2027-01-02"
+  execution_mode: research
+  host: 127.0.0.1
+  port: 8340  # provisional ML1 port (8300-8399 block)
+  auth_mode: bearer  # ephemeral 48-char random token in env only; never logged or stored
+  model_id: sentence-transformers/gtr-t5-base
+  model_aliases: [gtr-t5-base]
+  model_revision: 9801579ce813fb37541e6098dffd17959fffcd6e
+  license: apache-2.0
+  device: cpu
+  requested_dtype: float32
+  cpu_threads: 4
+  load_mode: eager
+  requested_normalize_embeddings: true
+  pipeline_has_normalize_module: true
+  effective_normalization: l2_normalized_by_pipeline_and_encode
+  max_seq_length: 512
+  encode_batch_size: 8
+  offline_mode: true
+  env_flags: {HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", TOKENIZERS_PARALLELISM: "false"}
+seed: null  # deterministic eval()/inference_mode() CPU float32 forward pass on fixed synthetic sentences
+versions:
+  os: macOS 27.0 (arm64, Apple M4, 16.0 GiB RAM)
+  python: 3.11.15
+  uv_lock_sha256: 27dcfce6396e257f8e66c6674c399ef44c51b737b5599a627877961c5d558940
+  packages:
+    sentence-transformers: 5.5.1
+    torch: 2.16.0
+    transformers: 5.27.1
+    numpy: 2.4.6
+    safetensors: 0.8.0
+    sentencepiece: 0.2.3
+    scipy: 1.17.1
+    scikit-learn: 1.9.1
+    huggingface-hub: 2.9.0
+    tokenizers: 0.23.3
+  torch_mps_available: true  # untested in this CPU float32 run
+inputs:
+  - harmless newly generated synthetic English, Unicode, and multilingual sentences (identical fixtures to run 001; zero app data, zero pilot evidence, zero real canaries)
+  - "mock marker string: mocktokenprefix0123456789abcdef0123456789ab (T5Tokenizer count: 23 tokens)"
+results:
+  - experiments/ml1/gtr-t5-base-p08b-002/validation-summary.json  # sha256 fc22ff70d0909dce8b3c6edd476c76b25c60a9bfbeb0159e669b4cef13637b3b
+  - registry/ml1/gtr-t5-base-9801579c.yaml
+predeclared_tolerances:
+  unit_norm_abs_tol: 1.0e-4
+  repeated_identical_tol: 0.0
+  single_vs_batch_max_abs_tol: 1.0e-5
+  batch_reorder_max_abs_tol: 1.0e-5
+  duplicate_in_batch_tol: 0.0
+  float_vs_base64_max_abs_tol: 1.0e-6
+  direct_st_vs_endpoint_tol: 1.0e-5
+verdict:
+  status: passed
+  passed: true
+  exit_code: 0
+  checks_evaluated: 47
+  validation_failures: []
+  incomplete_reasons: []
+  upstream_revision_verified: false
+  upstream_provenance_policy: recorded_hf_lfs_digest_match_not_signed_proof
+measurements:
+  manifest_verification:
+    entries_sha256: dc0a4db07c208c9404b104ad3f93d1a15e5ae1c7a232e06c64664a1d69530113
+    files_verified: 12
+    total_bytes: 223813433
+    manifest_file_sha256: 12f96c9ce4d6d25df93bc242155db6a1f980e1355c112b1cb331286d08e155ca
+    upstream_provenance_status: matched_recorded_hf_lfs_digests
+    upstream_revision_verified: false
+  initialization:
+    direct_st_load_s: 1.469
+    endpoint_run1_ready_s: 12.047
+    endpoint_run1_total_start_s: 12.066
+    endpoint_restart_ready_s: 12.430
+    idle_rss_mib: 854.23
+  numerical_agreement:
+    vectors_checked: 12
+    dimensions_all_768: true
+    values_all_finite: true
+    norm_min: 0.99999999
+    norm_max: 1.0000001
+    norm_max_dev_from_1: 1.0e-7
+    repeated_identical_max_abs_diff: 0.0
+    single_vs_batch_max_abs_diff: 1.043081283569336e-7
+    batch_reorder_max_abs_diff: 0.0
+    duplicate_in_batch_max_abs_diff: 0.0
+    float_vs_base64_max_abs_diff: 0.0
+    direct_st_vs_endpoint_max_abs_diff: 0.0
+    offline_restart_vs_run1_max_abs_diff: 0.0
+  input_and_boundary_checks:
+    empty_input: {status: 400, code: empty_input}
+    unicode_input: {status: 200, prompt_tokens: 30}
+    truncation_truncate_mode: {511: [511, 0], 512: [512, 0], 513: [512, 1], 600: [512, 1]}
+    truncation_error_mode: {512: 200, 513: [400, input_too_many_tokens]}
+  qualitative_smoke_only:
+    semantic_english_cosines: {related_pair: 0.736756, unrelated_pair_1: 0.436018, unrelated_pair_2: 0.43304}
+    multilingual_cosines: {en_vs_fr: 0.758368, en_vs_es: 0.614834}
+  warm_performance_cpu_fp32:
+    warmup_calls_per_batch_size: 3
+    measured_calls_per_batch_size: 10
+    batch_1: {min_ms: 23.55, median_ms: 23.71, p95_ms: 24.16, max_ms: 24.16, mean_ms: 23.78, items_per_s: 42.05, rss_after_mib: 940.62}
+    batch_8: {min_ms: 67.21, median_ms: 68.03, p95_ms: 68.93, max_ms: 68.93, mean_ms: 68.01, items_per_s: 117.63, rss_after_mib: 938.89}
+    batch_16: {min_ms: 131.79, median_ms: 132.98, p95_ms: 141.17, max_ms: 141.17, mean_ms: 133.80, items_per_s: 119.58, rss_after_mib: 938.81}
+    throughput_note: >-
+      Observed batch=16 throughput (119.58 items/s) is similar to batch=8 (117.63 items/s),
+      consistent with encode_batch_size=8 processing two sequential chunks of 8; causal
+      contribution was not isolated experimentally (no sweep of encode_batch_size was run).
+  shutdown_and_logging:
+    exit_codes: {run1: 0, error_mode_run: 0, restart_run: 0}
+    total_json_log_lines: 73
+    non_json_stderr_lines: 15
+    has_torch_dtype_warning: false
+    has_token_length_warning: true
+    has_tqdm_loading_weights: true
+    privacy_leaks_found_across_all_stderr: 0
+    privacy_leak_categories: []
+    shutdown_event_logged: true
+run_001_vs_run_002:
+  numerical_checks: exact_match_to_run_001  # all diffs, norms, truncation counts, descriptive cosines identical
+  idle_rss_mib: {run_001: 638.23, run_002: 854.23, note: "allocator/OS variance; post-infer RSS converged near 939-941 MiB"}
+  endpoint_ready_wait_s: {run_001: 12.295, run_002: 12.047}
+  endpoint_restart_ready_s: {run_001: 11.240, run_002: 12.430}
+  batch_1_median_ms: {run_001: 23.98, run_002: 23.71}
+  batch_8_median_ms: {run_001: 68.58, run_002: 68.03}
+  batch_16_median_ms: {run_001: 134.75, run_002: 132.98}
+  non_json_stderr_lines: {run_001: 16, run_002: 15, note: "normal tqdm progress-bar redraw variation"}
+  timing_equivalence_required: false
+docker_integration_status:
+  status: blocked_docker_daemon_not_running
+  detail: >-
+    Docker.app is installed, but the Docker daemon socket was unavailable during preflight;
+    Docker Desktop was not auto-started. Offline Compose config (ml/apps-audit/deployments/open-webui/compose.embeddings-integration.yaml)
+    and stdlib integration checker passed offline validation. Live Open WebUI integration has NOT been executed.
+limitations: >-
+  Single Apple M4 macOS host (CPU float32, n=10 warm calls per batch size, synthetic sentences only).
+  Does NOT establish benchmark-grade performance, universal semantic quality, multilingual suitability (en-only model),
+  cross-OS/GPU/MPS reproducibility, cryptographic upstream authenticity (upstream_revision_verified stays false),
+  or live integration with Open WebUI, Dify, RAGFlow, or Java 1. Historical run 001 remains unchanged byte-for-byte.
+post_run_validator_note: >-
+  2027-01-02 (ML1-055): validate_real_model.py was updated to bc667d64...97bd to enforce the independently
+  pinned tolerance policy p08b-gtr-t5-base-cpu-fp32-v1 (sha256 97124b423db9...) so reports cannot relax
+  their own tolerances. Run 002 validation-summary.json (fc22ff70...7b3b) was left untouched and re-verified
+  read-only via --verify-report --require-v2 (exit 0, passed, 47 checks, legacy_tolerance_policy_metadata_absent=true).

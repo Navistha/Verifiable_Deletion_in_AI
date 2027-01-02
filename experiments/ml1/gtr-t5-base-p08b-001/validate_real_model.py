@@ -55,6 +55,66 @@ from typing import Any
 DEFAULT_MODEL_ID = "sentence-transformers/gtr-t5-base"
 DEFAULT_MODEL_REV = "9801579ce813fb37541e6098dffd17959fffcd6e"
 DEFAULT_MODEL_ALIAS = "gtr-t5-base"
+EXPECTED_DIMENSION = 768
+EXPECTED_MAX_SEQ_LENGTH = 512
+EXPECTED_REQUIRED_FILES_COUNT = 12
+EXPECTED_REQUIRED_FILES_BYTES = 223813433
+EXPECTED_EFFECTIVE_NORMALIZATION = "l2_normalized_by_pipeline_and_encode"
+EXPECTED_MANIFEST_FORMAT = "ml1-model-manifest"
+EXPECTED_MANIFEST_SCHEMA_VERSION = 2
+EXPECTED_MANIFEST_SCOPE = "complete_gtr_t5_base_safetensors_v1"
+EXPECTED_PROVENANCE_STATUS = "matched_recorded_hf_lfs_digests"
+VALIDATION_SCHEMA_VERSION = 2
+
+EXIT_PASSED = 0
+EXIT_VALIDATION_FAILED = 1
+EXIT_INCOMPLETE_EVIDENCE = 2
+EXIT_EXECUTION_ERROR = 3
+
+REQUIRED_TOLERANCE_KEYS: tuple[str, ...] = (
+    "unit_norm_abs_tol",
+    "repeated_identical_tol",
+    "single_vs_batch_max_abs_tol",
+    "batch_reorder_max_abs_tol",
+    "duplicate_in_batch_tol",
+    "float_vs_base64_max_abs_tol",
+    "direct_st_vs_endpoint_tol",
+)
+# Independently defined, versioned acceptance-tolerance policy.
+# Reports may tighten these bounds, never relax them.
+TOLERANCE_POLICY_ID = "p08b-gtr-t5-base-cpu-fp32-v1"
+APPROVED_MAX_TOLERANCES: dict[str, float] = {
+    "unit_norm_abs_tol": 1e-4,
+    "repeated_identical_tol": 0.0,
+    "single_vs_batch_max_abs_tol": 1e-5,
+    "batch_reorder_max_abs_tol": 1e-5,
+    "duplicate_in_batch_tol": 0.0,
+    "float_vs_base64_max_abs_tol": 1e-6,
+    "direct_st_vs_endpoint_tol": 1e-5,
+}
+TOLERANCE_POLICY_SHA256 = hashlib.sha256(
+    json.dumps(
+        {
+            "policy_id": TOLERANCE_POLICY_ID,
+            "max_allowed_tolerances": APPROVED_MAX_TOLERANCES,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+).hexdigest()
+REQUIRED_EXIT_CODE_RUNS: tuple[str, ...] = ("run1", "error_mode_run", "restart_run")
+REQUIRED_LOG_EVENTS: tuple[str, ...] = (
+    "service_listening",
+    "model_ready",
+    "http_request",
+    "service_shutdown",
+)
+EXPECTED_TRUNCATE_BOUNDARIES: dict[str, tuple[int, int]] = {
+    "511": (511, 0),
+    "512": (512, 0),
+    "513": (512, 1),
+    "600": (512, 1),
+}
 
 REPO_ROOT_MARKERS: tuple[str, ...] = ("CODEOWNERS", "DOCUMENTATION.md")
 MIN_PORT = 1024
@@ -375,63 +435,626 @@ def scan_stderr_for_leaks(
     return len(matched_categories), matched_categories
 
 
-def validate_summary_consistency(doc: dict[str, Any]) -> list[str]:
-    """Return a list of internal consistency errors in a validation-summary.json dict."""
-    errors: list[str] = []
-    for key in (
-        "schema_version",
-        "model_id",
-        "model_revision",
-        "predeclared_tolerances",
-        "synthetic_inputs_only",
-        "checks",
-        "performance",
-        "initialization",
-        "shutdown_and_logging",
-    ):
-        if key not in doc:
-            errors.append(f"missing_key:{key}")
-    if errors:
-        return errors
-    if doc.get("synthetic_inputs_only") is not True:
-        errors.append("synthetic_inputs_only_must_be_true")
-    tol = doc["predeclared_tolerances"]
-    checks = doc["checks"]
-    if checks.get("dimensions_all_768") is not True:
-        errors.append("dimensions_all_768_not_true")
-    if checks.get("values_all_finite") is not True:
-        errors.append("values_all_finite_not_true")
-    if checks["norm_max_dev_from_1"] > tol["unit_norm_abs_tol"]:
-        errors.append("norm_exceeds_tolerance")
-    if checks["repeated_identical_max_abs_diff"] > tol["repeated_identical_tol"]:
-        errors.append("repeated_identical_exceeds_tolerance")
-    if checks["single_vs_batch_max_abs_diff"] > tol["single_vs_batch_max_abs_tol"]:
-        errors.append("single_vs_batch_exceeds_tolerance")
-    if checks["batch_reorder_max_abs_diff"] > tol["batch_reorder_max_abs_tol"]:
-        errors.append("batch_reorder_exceeds_tolerance")
-    if checks["duplicate_in_batch_max_abs_diff"] > tol["duplicate_in_batch_tol"]:
-        errors.append("duplicate_in_batch_exceeds_tolerance")
-    if checks["float_vs_base64_max_abs_diff"] > tol["float_vs_base64_max_abs_tol"]:
-        errors.append("float_vs_base64_exceeds_tolerance")
-    if checks["direct_st_vs_endpoint_max_abs_diff"] > tol["direct_st_vs_endpoint_tol"]:
-        errors.append("direct_st_vs_endpoint_exceeds_tolerance")
-    batches = doc["performance"].get("batches", {})
-    if not isinstance(batches, dict) or not batches:
-        errors.append("performance_batches_empty")
+def _is_strict_bool(value: object) -> bool:
+    return isinstance(value, bool)
+
+
+def _is_strict_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_finite_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(float(value))
+
+
+def _is_nonempty_str(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _is_sha256_hex(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == 64
+        and all(ch in "0123456789abcdef" for ch in value)
+    )
+
+
+def evaluate_validation_report(
+    doc: Any,
+    *,
+    expected_model_id: str = DEFAULT_MODEL_ID,
+    expected_model_revision: str = DEFAULT_MODEL_REV,
+    expected_dim: int = EXPECTED_DIMENSION,
+    expected_max_seq_length: int = EXPECTED_MAX_SEQ_LENGTH,
+    expected_effective_normalization: str = EXPECTED_EFFECTIVE_NORMALIZATION,
+    expected_device: str | None = None,
+    expected_dtype: str | None = None,
+    require_run_provenance: bool = False,
+    tolerance_policy: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """Evaluate every mandatory validation requirement and return an explicit verdict.
+
+    Returns verdict dict with:
+      - verdict: "passed" | "validation_failed" | "incomplete_evidence"
+      - passed: bool (True ONLY when verdict == "passed")
+      - exit_code: 0 (passed) | 1 (validation_failed) | 2 (incomplete_evidence)
+      - validation_failures: explicit failed requirements
+      - incomplete_reasons: missing, malformed, wrong-type, or non-finite evidence
+    Tolerance policy integrity: report tolerances are always validated against the
+    independently pinned policy (default APPROVED_MAX_TOLERANCES). A report may
+    tighten a tolerance bound, never relax it.
+    Precedence: validation_failed (1) if any mandatory requirement failed; else
+    incomplete_evidence (2) if any required evidence is missing/malformed; else passed (0).
+    """
+    failures: list[str] = []
+    incomplete: list[str] = []
+    checks_evaluated = 0
+    policy_source = APPROVED_MAX_TOLERANCES if tolerance_policy is None else tolerance_policy
+    active_policy: dict[str, float] = {}
+    for pk in REQUIRED_TOLERANCE_KEYS:
+        pv = policy_source.get(pk) if isinstance(policy_source, dict) else None
+        if not _is_finite_number(pv) or float(pv) < 0.0:
+            incomplete.append(f"invalid_tolerance_policy:{pk}")
+        else:
+            active_policy[pk] = float(pv)
+
+    def fail(code: str) -> None:
+        failures.append(code)
+
+    def miss(code: str) -> None:
+        incomplete.append(code)
+
+    def tick() -> None:
+        nonlocal checks_evaluated
+        checks_evaluated += 1
+
+    if not isinstance(doc, dict):
+        return {
+            "verdict": "incomplete_evidence",
+            "passed": False,
+            "exit_code": EXIT_INCOMPLETE_EVIDENCE,
+            "checks_evaluated": 0,
+            "validation_failures": [],
+            "incomplete_reasons": ["report_not_dict"],
+            "upstream_revision_verified": None,
+            "upstream_provenance_policy": "recorded_hf_lfs_digest_match_not_signed_proof",
+        }
+
+    # 1. Schema version & top-level identity / flags
+    schema_ver = doc.get("schema_version")
+    tick()
+    if not _is_strict_int(schema_ver):
+        miss("invalid_or_missing:schema_version")
+    elif schema_ver not in (1, 2):
+        fail(f"unsupported_schema_version:{schema_ver}")
+
+    model_id = doc.get("model_id")
+    tick()
+    if not _is_nonempty_str(model_id):
+        miss("invalid_or_missing:model_id")
+    elif model_id != expected_model_id:
+        fail("model_id_mismatch")
+
+    model_rev = doc.get("model_revision")
+    tick()
+    if not _is_nonempty_str(model_rev):
+        miss("invalid_or_missing:model_revision")
+    elif model_rev != expected_model_revision:
+        fail("model_revision_mismatch")
+
+    synth_only = doc.get("synthetic_inputs_only")
+    tick()
+    if not _is_strict_bool(synth_only):
+        miss("invalid_or_missing:synthetic_inputs_only")
+    elif synth_only is not True:
+        fail("synthetic_inputs_only_must_be_true")
+
+    manifest_sha = doc.get("manifest_sha256")
+    tick()
+    if not _is_sha256_hex(manifest_sha):
+        miss("invalid_or_missing:manifest_sha256")
+
+    models_ids = doc.get("models_endpoint_ids")
+    tick()
+    if not isinstance(models_ids, list) or not all(_is_nonempty_str(x) for x in models_ids):
+        miss("invalid_or_missing:models_endpoint_ids")
+    elif expected_model_id not in models_ids:
+        fail("canonical_model_id_missing_from_models_endpoint")
+
+    if require_run_provenance:
+        tick()
+        if schema_ver != VALIDATION_SCHEMA_VERSION:
+            miss("schema_version_must_be_2_for_new_run")
+        if not _is_sha256_hex(doc.get("harness_sha256")):
+            miss("invalid_or_missing:harness_sha256")
+        for field in ("timing_method", "percentile_method", "memory_method"):
+            if not _is_nonempty_str(doc.get(field)):
+                miss(f"invalid_or_missing:{field}")
+        for flag in (
+            "output_contains_raw_vectors",
+            "output_contains_credentials",
+            "output_contains_document_contents",
+        ):
+            val = doc.get(flag)
+            if not _is_strict_bool(val):
+                miss(f"invalid_or_missing:{flag}")
+            elif val is not False:
+                fail(f"unsafe_output_flag:{flag}")
+        versions = doc.get("versions")
+        if not isinstance(versions, dict) or not _is_nonempty_str(versions.get("python")) or not isinstance(versions.get("packages"), dict):
+            miss("invalid_or_missing:versions")
+
+    # 2. Manifest summary & provenance policy (recorded digest match; upstream_revision_verified stays False)
+    ms = doc.get("manifest_summary")
+    upstream_verified_observed: Any = None
+    if not isinstance(ms, dict):
+        miss("invalid_or_missing:manifest_summary")
     else:
-        for raw_bsz, row in batches.items():
-            bsz = int(raw_bsz)
-            expected_tput = round(bsz / (float(row["mean_ms"]) / 1000.0), 2)
-            if abs(float(row["throughput_items_per_s"]) - expected_tput) > 0.05:
-                errors.append(f"throughput_mismatch_batch_{raw_bsz}")
-            if not (row["min_ms"] <= row["median_ms"] <= row["p95_ms"] <= row["max_ms"]):
-                errors.append(f"latency_order_invalid_batch_{raw_bsz}")
-    logging_info = doc["shutdown_and_logging"]
-    if logging_info.get("privacy_leaks_found_across_all_stderr") != 0:
-        errors.append("privacy_leaks_nonzero")
-    if any(code != 0 for code in logging_info.get("exit_codes", {}).values()):
-        errors.append("nonzero_exit_code")
-    return errors
+        tick()
+        if ms.get("format") != EXPECTED_MANIFEST_FORMAT:
+            fail("manifest_format_mismatch")
+        if not _is_strict_int(ms.get("schema_version")):
+            miss("invalid_or_missing:manifest_summary.schema_version")
+        elif ms["schema_version"] != EXPECTED_MANIFEST_SCHEMA_VERSION:
+            fail("manifest_schema_version_mismatch")
+        if ms.get("manifest_scope") != EXPECTED_MANIFEST_SCOPE:
+            fail("manifest_scope_mismatch")
+        if not _is_sha256_hex(ms.get("entries_sha256")):
+            miss("invalid_or_missing:manifest_summary.entries_sha256")
+        if not _is_strict_int(ms.get("files_count")):
+            miss("invalid_or_missing:manifest_summary.files_count")
+        elif ms["files_count"] != EXPECTED_REQUIRED_FILES_COUNT:
+            fail("manifest_files_count_mismatch")
+        if not _is_strict_int(ms.get("total_bytes")):
+            miss("invalid_or_missing:manifest_summary.total_bytes")
+        elif ms["total_bytes"] != EXPECTED_REQUIRED_FILES_BYTES:
+            fail("manifest_total_bytes_mismatch")
+        if ms.get("upstream_provenance_status") != EXPECTED_PROVENANCE_STATUS:
+            fail("manifest_provenance_status_mismatch")
+        uv = ms.get("upstream_revision_verified")
+        upstream_verified_observed = uv
+        if not _is_strict_bool(uv):
+            miss("invalid_or_missing:manifest_summary.upstream_revision_verified")
+        elif uv is not False:
+            fail("manifest_upstream_revision_verified_must_be_false")
+
+    # 3. Predeclared tolerances (enforced against independent pinned policy; never self-relaxed)
+    legacy_policy_meta_absent = False
+    if "tolerance_policy_id" in doc or "tolerance_policy_sha256" in doc:
+        tick()
+        if doc.get("tolerance_policy_id") != TOLERANCE_POLICY_ID:
+            fail("tolerance_policy_id_mismatch")
+        if not _is_sha256_hex(doc.get("tolerance_policy_sha256")):
+            miss("invalid_or_missing:tolerance_policy_sha256")
+        elif tolerance_policy is None and doc["tolerance_policy_sha256"] != TOLERANCE_POLICY_SHA256:
+            fail("tolerance_policy_sha256_mismatch")
+    else:
+        legacy_policy_meta_absent = True
+
+    tol = doc.get("predeclared_tolerances")
+    parsed_tol: dict[str, float] = {}
+    if not isinstance(tol, dict):
+        miss("invalid_or_missing:predeclared_tolerances")
+        # Fall back strictly to policy caps so diff checks still execute against invalid reports.
+        parsed_tol = dict(active_policy)
+    else:
+        for tkey in REQUIRED_TOLERANCE_KEYS:
+            tick()
+            tv = tol.get(tkey)
+            if not _is_finite_number(tv) or float(tv) < 0.0:
+                miss(f"invalid_or_missing:predeclared_tolerances.{tkey}")
+                if tkey in active_policy:
+                    parsed_tol[tkey] = active_policy[tkey]
+            else:
+                tv_f = float(tv)
+                if tkey in active_policy and tv_f > active_policy[tkey]:
+                    fail(f"tolerance_relaxed_beyond_policy:{tkey}")
+                    parsed_tol[tkey] = active_policy[tkey]
+                elif tkey in active_policy:
+                    parsed_tol[tkey] = min(tv_f, active_policy[tkey])
+                else:
+                    parsed_tol[tkey] = tv_f
+
+    # 4. Initialization & ready_payload
+    init = doc.get("initialization")
+    if not isinstance(init, dict):
+        miss("invalid_or_missing:initialization")
+    else:
+        for fkey in ("direct_st_load_s", "endpoint_ready_wait_s", "endpoint_total_start_s", "idle_rss_mib"):
+            tick()
+            fv = init.get(fkey)
+            if not _is_finite_number(fv) or float(fv) <= 0.0:
+                miss(f"invalid_or_missing:initialization.{fkey}")
+        rp = init.get("ready_payload")
+        if not isinstance(rp, dict):
+            miss("invalid_or_missing:initialization.ready_payload")
+        else:
+            tick()
+            exact_str_checks = {
+                "status": "ready",
+                "load_state": "ready",
+                "execution_mode": "research",
+                "auth_mode": "bearer",
+                "local_file_integrity": "verified",
+                "manifest_completeness": "complete",
+                "model_source_provenance": EXPECTED_PROVENANCE_STATUS,
+                "model_id": expected_model_id,
+                "model_revision": expected_model_revision,
+                "effective_normalization": expected_effective_normalization,
+            }
+            if expected_device is not None:
+                exact_str_checks["device"] = expected_device
+            if expected_dtype is not None:
+                exact_str_checks["requested_dtype"] = expected_dtype
+            for rk, rv in exact_str_checks.items():
+                got = rp.get(rk)
+                if not _is_nonempty_str(got):
+                    miss(f"invalid_or_missing:ready_payload.{rk}")
+                elif got != rv:
+                    fail(f"ready_payload_mismatch:{rk}")
+            exact_bool_checks = {
+                "offline_mode": True,
+                "synthetic_only": False,
+                "shutting_down": False,
+                "manifest_verified": True,
+                "research_ready": True,
+                "pipeline_has_normalize_module": True,
+                "requested_normalize_embeddings": True,
+                "upstream_revision_verified": False,
+            }
+            for rk, rv in exact_bool_checks.items():
+                got = rp.get(rk)
+                if not _is_strict_bool(got):
+                    miss(f"invalid_or_missing:ready_payload.{rk}")
+                elif got is not rv:
+                    fail(f"ready_payload_mismatch:{rk}")
+            if not _is_strict_int(rp.get("dimension")):
+                miss("invalid_or_missing:ready_payload.dimension")
+            elif rp["dimension"] != expected_dim:
+                fail("ready_payload_dimension_mismatch")
+            if not _is_strict_int(rp.get("max_seq_length")):
+                miss("invalid_or_missing:ready_payload.max_seq_length")
+            elif rp["max_seq_length"] != expected_max_seq_length:
+                fail("ready_payload_max_seq_length_mismatch")
+
+    # 5. Sample headers consistency
+    hdrs = doc.get("headers_sample")
+    if not isinstance(hdrs, dict):
+        miss("invalid_or_missing:headers_sample")
+    else:
+        tick()
+        hdr_expected = {
+            "x-ml1-execution-mode": "research",
+            "x-ml1-model-revision": expected_model_revision,
+            "x-ml1-embedding-dim": str(expected_dim),
+            "x-ml1-effective-normalization": expected_effective_normalization,
+            "x-ml1-manifest-verified": "true",
+            "x-ml1-truncated-count": "0",
+        }
+        for hk, hv in hdr_expected.items():
+            got = hdrs.get(hk)
+            if not _is_nonempty_str(got):
+                miss(f"invalid_or_missing:headers_sample.{hk}")
+            elif got != hv:
+                fail(f"header_mismatch:{hk}")
+        for nk in ("x-ml1-norm-min", "x-ml1-norm-max"):
+            raw = hdrs.get(nk)
+            if not _is_nonempty_str(raw):
+                miss(f"invalid_or_missing:headers_sample.{nk}")
+            else:
+                try:
+                    nv = float(raw)
+                except ValueError:
+                    miss(f"invalid_number:headers_sample.{nk}")
+                else:
+                    if not math.isfinite(nv):
+                        miss(f"non_finite:headers_sample.{nk}")
+                    elif "unit_norm_abs_tol" in parsed_tol and abs(nv - 1.0) > parsed_tol["unit_norm_abs_tol"]:
+                        fail(f"header_norm_out_of_tolerance:{nk}")
+
+    # 6. Core numerical, normalization, input, and truncation checks
+    checks = doc.get("checks")
+    if not isinstance(checks, dict):
+        miss("invalid_or_missing:checks")
+    else:
+        for bkey in ("dimensions_all_768", "values_all_finite"):
+            tick()
+            bv = checks.get(bkey)
+            if not _is_strict_bool(bv):
+                miss(f"invalid_or_missing:checks.{bkey}")
+            elif bv is not True:
+                fail(f"{bkey}_not_true")
+
+        tick()
+        vc = checks.get("vectors_checked")
+        if not _is_strict_int(vc):
+            miss("invalid_or_missing:checks.vectors_checked")
+        elif vc < 12:
+            fail("vectors_checked_too_few")
+
+        # Norm bounds & internal consistency
+        tick()
+        nmin, nmax, ndev = checks.get("norm_min"), checks.get("norm_max"), checks.get("norm_max_dev_from_1")
+        nflag = checks.get("norm_within_predeclared_tol")
+        if not (_is_finite_number(nmin) and _is_finite_number(nmax) and _is_finite_number(ndev)):
+            miss("invalid_or_missing:checks.norm_values")
+        else:
+            nmin_f, nmax_f, ndev_f = float(nmin), float(nmax), float(ndev)
+            if nmin_f > nmax_f or ndev_f < 0.0:
+                fail("norm_bounds_contradictory")
+            expected_dev = max(abs(nmin_f - 1.0), abs(nmax_f - 1.0))
+            if abs(expected_dev - ndev_f) > 1e-6:
+                fail("norm_max_dev_contradicts_min_max")
+            if "unit_norm_abs_tol" in parsed_tol and ndev_f > parsed_tol["unit_norm_abs_tol"]:
+                fail("norm_exceeds_tolerance")
+        if not _is_strict_bool(nflag):
+            miss("invalid_or_missing:checks.norm_within_predeclared_tol")
+        elif nflag is not True:
+            fail("norm_within_predeclared_tol_not_true")
+
+        # Six agreement checks + exact-equality flag coherence
+        diff_specs = (
+            ("repeated_identical_max_abs_diff", "repeated_identical_tol", "repeated_identical_exact_equal"),
+            ("single_vs_batch_max_abs_diff", "single_vs_batch_max_abs_tol", None),
+            ("batch_reorder_max_abs_diff", "batch_reorder_max_abs_tol", None),
+            ("duplicate_in_batch_max_abs_diff", "duplicate_in_batch_tol", "duplicate_in_batch_exact_equal"),
+            ("float_vs_base64_max_abs_diff", "float_vs_base64_max_abs_tol", None),
+            ("direct_st_vs_endpoint_max_abs_diff", "direct_st_vs_endpoint_tol", "direct_st_vs_endpoint_exact_equal"),
+        )
+        for dkey, tkey, ekey in diff_specs:
+            tick()
+            dv = checks.get(dkey)
+            if not _is_finite_number(dv) or float(dv) < 0.0:
+                miss(f"invalid_or_missing:checks.{dkey}")
+            elif tkey in parsed_tol and float(dv) > parsed_tol[tkey]:
+                fail(f"{dkey}_exceeds_tolerance")
+            if ekey is not None:
+                ev = checks.get(ekey)
+                if not _is_strict_bool(ev):
+                    miss(f"invalid_or_missing:checks.{ekey}")
+                elif _is_finite_number(dv) and ev is not (float(dv) == 0.0):
+                    fail(f"contradictory_exact_flag:{ekey}")
+
+        # Empty & Unicode handling
+        tick()
+        if not _is_strict_int(checks.get("empty_input_status")):
+            miss("invalid_or_missing:checks.empty_input_status")
+        elif checks["empty_input_status"] != 400:
+            fail("empty_input_status_mismatch")
+        if not _is_nonempty_str(checks.get("empty_input_error_code")):
+            miss("invalid_or_missing:checks.empty_input_error_code")
+        elif checks["empty_input_error_code"] != "empty_input":
+            fail("empty_input_error_code_mismatch")
+
+        tick()
+        if not _is_strict_int(checks.get("unicode_status")):
+            miss("invalid_or_missing:checks.unicode_status")
+        elif checks["unicode_status"] != 200:
+            fail("unicode_status_mismatch")
+        utok = checks.get("unicode_prompt_tokens")
+        if not _is_strict_int(utok):
+            miss("invalid_or_missing:checks.unicode_prompt_tokens")
+        elif utok < 1:
+            fail("unicode_prompt_tokens_invalid")
+
+        tcounts = checks.get("tokenizer_counts")
+        if isinstance(tcounts, dict) and "s_unicode" in tcounts:
+            if not _is_strict_int(tcounts["s_unicode"]):
+                miss("invalid_or_missing:checks.tokenizer_counts.s_unicode")
+            elif _is_strict_int(utok) and tcounts["s_unicode"] != utok:
+                fail("unicode_prompt_tokens_contradicts_tokenizer_counts")
+
+        # Descriptive cosine smoke fields: boundedness only (zero semantic threshold invented)
+        for group_key in ("semantic_smoke_only", "multilingual_cosines_smoke_only"):
+            grp = checks.get(group_key)
+            if isinstance(grp, dict):
+                for ck, cv in grp.items():
+                    if not _is_finite_number(cv):
+                        miss(f"invalid_number:checks.{group_key}.{ck}")
+                    elif not (-1.0001 <= float(cv) <= 1.0001):
+                        fail(f"cosine_out_of_bounds:{group_key}.{ck}")
+
+        # Exact truncation boundary checks (truncate mode)
+        t_trunc = checks.get("truncation_boundaries_truncate_mode")
+        if not isinstance(t_trunc, dict):
+            miss("invalid_or_missing:checks.truncation_boundaries_truncate_mode")
+        else:
+            for bkey, (exp_tok, exp_hdr) in EXPECTED_TRUNCATE_BOUNDARIES.items():
+                tick()
+                row = t_trunc.get(bkey)
+                if not isinstance(row, dict):
+                    miss(f"invalid_or_missing:truncate_boundary.{bkey}")
+                    continue
+                st, pt, th = row.get("status"), row.get("prompt_tokens"), row.get("truncated_header")
+                if not (_is_strict_int(st) and _is_strict_int(pt) and _is_strict_int(th)):
+                    miss(f"invalid_or_missing:truncate_boundary_fields.{bkey}")
+                    continue
+                if st != 200:
+                    fail(f"truncate_boundary_status_mismatch:{bkey}")
+                if pt != exp_tok:
+                    fail(f"truncate_boundary_tokens_mismatch:{bkey}")
+                if th != exp_hdr:
+                    fail(f"truncate_boundary_header_mismatch:{bkey}")
+
+        # Exact truncation boundary checks (error mode)
+        t_err = checks.get("truncation_boundaries_error_mode")
+        if not isinstance(t_err, dict):
+            miss("invalid_or_missing:checks.truncation_boundaries_error_mode")
+        else:
+            tick()
+            s512, s513, c513 = t_err.get("512_status"), t_err.get("513_status"), t_err.get("513_error_code")
+            if not _is_strict_int(s512):
+                miss("invalid_or_missing:error_mode.512_status")
+            elif s512 != 200:
+                fail("error_mode_512_status_mismatch")
+            if not _is_strict_int(s513):
+                miss("invalid_or_missing:error_mode.513_status")
+            elif s513 != 400:
+                fail("error_mode_513_status_mismatch")
+            if not _is_nonempty_str(c513):
+                miss("invalid_or_missing:error_mode.513_error_code")
+            elif c513 != "input_too_many_tokens":
+                fail("error_mode_513_error_code_mismatch")
+
+    # 7. Offline restart readiness & numerical agreement
+    restart = doc.get("offline_restart")
+    if not isinstance(restart, dict):
+        miss("invalid_or_missing:offline_restart")
+    else:
+        tick()
+        if not _is_finite_number(restart.get("ready_wait_s")) or float(restart["ready_wait_s"]) <= 0.0:
+            miss("invalid_or_missing:offline_restart.ready_wait_s")
+        for rkey, rval in (
+            ("manifest_verified", True),
+            ("research_ready", True),
+            ("upstream_revision_verified", False),
+        ):
+            got = restart.get(rkey)
+            if not _is_strict_bool(got):
+                miss(f"invalid_or_missing:offline_restart.{rkey}")
+            elif got is not rval:
+                fail(f"offline_restart_mismatch:{rkey}")
+        rdiff = restart.get("repeat_vs_run1_max_abs_diff")
+        req_flag = restart.get("exact_equal_across_restart")
+        if not _is_finite_number(rdiff) or float(rdiff) < 0.0:
+            miss("invalid_or_missing:offline_restart.repeat_vs_run1_max_abs_diff")
+        elif "repeated_identical_tol" in parsed_tol and float(rdiff) > parsed_tol["repeated_identical_tol"]:
+            fail("offline_restart_diff_exceeds_tolerance")
+        if not _is_strict_bool(req_flag):
+            miss("invalid_or_missing:offline_restart.exact_equal_across_restart")
+        elif req_flag is not True:
+            fail("offline_restart_not_exact_equal")
+        elif _is_finite_number(rdiff) and float(rdiff) != 0.0:
+            fail("contradictory_exact_flag:exact_equal_across_restart")
+
+    # 8. Server exit codes, required shutdown events, and privacy checks
+    logging_info = doc.get("shutdown_and_logging")
+    if not isinstance(logging_info, dict):
+        miss("invalid_or_missing:shutdown_and_logging")
+    else:
+        exit_codes = logging_info.get("exit_codes")
+        tick()
+        if not isinstance(exit_codes, dict):
+            miss("invalid_or_missing:shutdown_and_logging.exit_codes")
+        else:
+            missing_runs = [r for r in REQUIRED_EXIT_CODE_RUNS if r not in exit_codes]
+            for r in missing_runs:
+                miss(f"invalid_or_missing:exit_codes.{r}")
+            for r, code in exit_codes.items():
+                if not _is_strict_int(code):
+                    miss(f"invalid_or_missing:exit_codes.{r}")
+                elif code != 0:
+                    fail(f"nonzero_exit_code:{r}")
+
+        tick()
+        events = logging_info.get("event_types")
+        shut_flag = logging_info.get("shutdown_event_logged")
+        if not isinstance(events, list) or not all(_is_nonempty_str(e) for e in events):
+            miss("invalid_or_missing:shutdown_and_logging.event_types")
+        else:
+            for req_ev in REQUIRED_LOG_EVENTS:
+                if req_ev not in events:
+                    fail(f"missing_log_event:{req_ev}")
+        if not _is_strict_bool(shut_flag):
+            miss("invalid_or_missing:shutdown_and_logging.shutdown_event_logged")
+        elif shut_flag is not True:
+            fail("shutdown_event_not_logged")
+        elif isinstance(events, list) and "service_shutdown" not in events:
+            fail("contradictory_shutdown_event_logged")
+
+        tick()
+        jlines = logging_info.get("total_json_log_lines")
+        nlines = logging_info.get("non_json_stderr_lines")
+        if not _is_strict_int(jlines) or jlines < 4:
+            miss("invalid_or_missing:shutdown_and_logging.total_json_log_lines")
+        if not _is_strict_int(nlines) or nlines < 0:
+            miss("invalid_or_missing:shutdown_and_logging.non_json_stderr_lines")
+        for wkey in ("has_torch_dtype_warning", "has_token_length_warning", "has_tqdm_loading_weights"):
+            if not _is_strict_bool(logging_info.get(wkey)):
+                miss(f"invalid_or_missing:shutdown_and_logging.{wkey}")
+
+        tick()
+        leaks = logging_info.get("privacy_leaks_found_across_all_stderr")
+        if not _is_strict_int(leaks):
+            miss("invalid_or_missing:shutdown_and_logging.privacy_leaks_found_across_all_stderr")
+        elif leaks < 0:
+            fail("privacy_leaks_negative")
+        elif leaks != 0:
+            fail("privacy_leaks_nonzero")
+        if "privacy_leak_categories" in logging_info:
+            cats = logging_info["privacy_leak_categories"]
+            if not isinstance(cats, list) or not all(_is_nonempty_str(c) for c in cats):
+                miss("invalid_or_missing:shutdown_and_logging.privacy_leak_categories")
+            elif _is_strict_int(leaks) and len(cats) != leaks:
+                fail("privacy_leak_categories_count_mismatch")
+
+    # 9. Performance measurement structure & internal arithmetic consistency
+    perf = doc.get("performance")
+    if not isinstance(perf, dict):
+        miss("invalid_or_missing:performance")
+    else:
+        tick()
+        if not _is_strict_int(perf.get("warmup_calls_per_batch_size")) or perf["warmup_calls_per_batch_size"] < 0:
+            miss("invalid_or_missing:performance.warmup_calls_per_batch_size")
+        if not _is_strict_int(perf.get("measured_calls_per_batch_size")) or perf["measured_calls_per_batch_size"] < 1:
+            miss("invalid_or_missing:performance.measured_calls_per_batch_size")
+        batches = perf.get("batches")
+        if not isinstance(batches, dict) or not batches:
+            miss("invalid_or_missing:performance.batches")
+        else:
+            for raw_bsz, row in batches.items():
+                tick()
+                try:
+                    bsz = int(raw_bsz)
+                except (TypeError, ValueError):
+                    miss(f"invalid_batch_key:{raw_bsz}")
+                    continue
+                if bsz < 1 or str(bsz) != str(raw_bsz) or not isinstance(row, dict):
+                    miss(f"invalid_batch_entry:{raw_bsz}")
+                    continue
+                req_num = ("min_ms", "median_ms", "p95_ms", "max_ms", "mean_ms", "throughput_items_per_s", "rss_after_mib")
+                if not all(_is_finite_number(row.get(k)) and float(row[k]) > 0.0 for k in req_num):
+                    miss(f"invalid_or_missing:performance.batches.{raw_bsz}")
+                    continue
+                lo, med, p95, hi = float(row["min_ms"]), float(row["median_ms"]), float(row["p95_ms"]), float(row["max_ms"])
+                mean_ms, tput = float(row["mean_ms"]), float(row["throughput_items_per_s"])
+                if not (lo <= med <= p95 <= hi) or not (lo <= mean_ms <= hi):
+                    fail(f"latency_order_invalid_batch_{raw_bsz}")
+                expected_tput = round(bsz / (mean_ms / 1000.0), 2)
+                if abs(tput - expected_tput) > 0.05:
+                    fail(f"throughput_mismatch_batch_{raw_bsz}")
+
+    if failures:
+        verdict = "validation_failed"
+        exit_code = EXIT_VALIDATION_FAILED
+    elif incomplete:
+        verdict = "incomplete_evidence"
+        exit_code = EXIT_INCOMPLETE_EVIDENCE
+    else:
+        verdict = "passed"
+        exit_code = EXIT_PASSED
+
+    verdict_dict = {
+        "verdict": verdict,
+        "passed": verdict == "passed",
+        "exit_code": exit_code,
+        "checks_evaluated": checks_evaluated,
+        "validation_failures": failures,
+        "incomplete_reasons": incomplete,
+        "tolerance_policy_id": TOLERANCE_POLICY_ID if tolerance_policy is None else "custom_override",
+        "tolerance_policy_sha256": TOLERANCE_POLICY_SHA256 if tolerance_policy is None else None,
+        "legacy_tolerance_policy_metadata_absent": legacy_policy_meta_absent,
+        "upstream_revision_verified": upstream_verified_observed,
+        "upstream_provenance_policy": "recorded_hf_lfs_digest_match_not_signed_proof",
+        "provenance_boundary": "structural_hash_check_only_not_independent_external_signature",
+    }
+    return verdict_dict
+
+
+def validate_summary_consistency(doc: dict[str, Any]) -> list[str]:
+    """Return combined incomplete-evidence and validation-failure codes for a report dict."""
+    verdict = evaluate_validation_report(doc)
+    return [*verdict["incomplete_reasons"], *verdict["validation_failures"]]
 
 
 def _require(condition: bool, message: str) -> None:
@@ -580,6 +1203,8 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
         "output_contains_credentials": False,
         "output_contains_document_contents": False,
         "predeclared_tolerances": PREDECLARED_TOLERANCES,
+        "tolerance_policy_id": TOLERANCE_POLICY_ID,
+        "tolerance_policy_sha256": TOLERANCE_POLICY_SHA256,
         "synthetic_inputs_only": True,
         "versions": {
             "python": sys.version.split()[0],
@@ -732,10 +1357,7 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
                 api_key,
                 [s_multilingual["en"], s_multilingual["fr"], s_multilingual["es"]],
             )
-            _require(
-                st_empty == 400 and body_empty["error"]["code"] == "empty_input",
-                "Empty input did not return expected 400/empty_input",
-            )
+            empty_err_code = body_empty.get("error", {}).get("code") if isinstance(body_empty, dict) and isinstance(body_empty.get("error"), dict) else None
             _require(st_uni == 200 and st_ml == 200, "Unicode/multilingual requests failed")
             ml_vecs = [x["embedding"] for x in body_ml["data"]]
 
@@ -750,11 +1372,10 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
             tok_boundary_trunc: dict[str, dict[str, int]] = {}
             for label, txt in (("511", seq_511), ("512", seq_512), ("513", seq_513), ("600", seq_600)):
                 st_t, rh_t, body_t, _ = _embed(cfg, api_key, txt)
-                _require(st_t == 200, f"Truncate-mode token check failed at {label}")
                 tok_boundary_trunc[label] = {
                     "status": st_t,
-                    "prompt_tokens": body_t["usage"]["prompt_tokens"],
-                    "truncated_header": int(rh_t["x-ml1-truncated-count"]),
+                    "prompt_tokens": int(body_t.get("usage", {}).get("prompt_tokens", -1)) if isinstance(body_t, dict) else -1,
+                    "truncated_header": int(rh_t.get("x-ml1-truncated-count", -1)),
                 }
 
             perf: dict[str, Any] = {
@@ -824,7 +1445,7 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
                     max(max_abs_diff(direct_vecs[i], vb[i]) for i in range(3)) == 0.0
                 ),
                 "empty_input_status": st_empty,
-                "empty_input_error_code": body_empty["error"]["code"],
+                "empty_input_error_code": empty_err_code,
                 "unicode_status": st_uni,
                 "unicode_prompt_tokens": body_uni["usage"]["prompt_tokens"],
                 "multilingual_cosines_smoke_only": {
@@ -848,10 +1469,15 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
             _wait_ready(cfg.host, cfg.port, cfg.ready_timeout_s)
             st_512e, _, _, _ = _embed(cfg, api_key, seq_512)
             st_513e, _, body_513e, _ = _embed(cfg, api_key, seq_513)
+            err_513_code = (
+                body_513e.get("error", {}).get("code")
+                if isinstance(body_513e, dict) and isinstance(body_513e.get("error"), dict)
+                else None
+            )
             report["checks"]["truncation_boundaries_error_mode"] = {
                 "512_status": st_512e,
                 "513_status": st_513e,
-                "513_error_code": body_513e["error"]["code"],
+                "513_error_code": err_513_code,
             }
         finally:
             rc_err, _ = _stop_server(proc_err, lf_err)
@@ -901,10 +1527,46 @@ def run_validation(cfg: ValidationConfig) -> dict[str, Any]:
             "privacy_leak_categories": leak_categories,
         }
 
+    report["validation"] = evaluate_validation_report(
+        report,
+        expected_model_id=cfg.model_id,
+        expected_model_revision=cfg.model_revision,
+        expected_device=cfg.device,
+        expected_dtype=cfg.dtype,
+        require_run_provenance=True,
+    )
     cfg.out_path.parent.mkdir(parents=True, exist_ok=True)
     with cfg.out_path.open("x", encoding="utf-8") as handle:
         handle.write(json.dumps(report, indent=2, sort_keys=True) + "\n")
     return report
+
+
+def _write_sanitized_error_report(out_path: Path, model_dir: Path, error: BaseException) -> None:
+    """Save a sanitized execution-error JSON without overwriting existing files or leaking secrets."""
+    try:
+        validate_output_path(out_path, model_dir)
+    except ValueError:
+        return
+    payload = {
+        "schema_version": VALIDATION_SCHEMA_VERSION,
+        "failed_before_completion": True,
+        "output_contains_raw_vectors": False,
+        "output_contains_credentials": False,
+        "output_contains_document_contents": False,
+        "validation": {
+            "verdict": "execution_error",
+            "passed": False,
+            "exit_code": EXIT_EXECUTION_ERROR,
+            "error_type": type(error).__name__,
+            "error_code": "execution_error",
+        },
+    }
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("x", encoding="utf-8") as handle:
+            handle.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+    except OSError:
+        pass
 
 
 def parse_args(argv: list[str] | None = None) -> ValidationConfig:
@@ -973,11 +1635,68 @@ def parse_args(argv: list[str] | None = None) -> ValidationConfig:
     )
 
 
+def verify_report_file(report_path: Path, *, require_v2: bool = False) -> tuple[int, dict[str, Any]]:
+    """Read-only verification of an existing validation-summary.json file (no model/torch needed)."""
+    try:
+        raw_text = report_path.read_text(encoding="utf-8")
+        doc = json.loads(raw_text, parse_constant=lambda c: (_ for _ in ()).throw(ValueError(f"Non-finite JSON constant: {c}")))
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return EXIT_INCOMPLETE_EVIDENCE, {
+            "verdict": "incomplete_evidence",
+            "passed": False,
+            "exit_code": EXIT_INCOMPLETE_EVIDENCE,
+            "checks_evaluated": 0,
+            "validation_failures": [],
+            "incomplete_reasons": [f"report_unreadable_or_invalid_json:{type(exc).__name__}"],
+        }
+    is_legacy_v1 = isinstance(doc, dict) and doc.get("schema_version") == 1 and not require_v2
+    verdict = evaluate_validation_report(doc, require_run_provenance=not is_legacy_v1)
+    if is_legacy_v1:
+        verdict["schema_compatibility_mode"] = "legacy_v1_no_harness_provenance"
+    return verdict["exit_code"], verdict
+
+
 def main(argv: list[str] | None = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
+    if "--verify-report" in argv:
+        vp = argparse.ArgumentParser(description="Verify an existing validation-summary.json offline.")
+        vp.add_argument("--verify-report", type=Path, required=True)
+        vp.add_argument("--require-v2", action="store_true")
+        vargs = vp.parse_args(argv)
+        code, verdict = verify_report_file(vargs.verify_report, require_v2=vargs.require_v2)
+        print(json.dumps(verdict, indent=2, sort_keys=True))
+        return code
+
     cfg = parse_args(argv)
-    report = run_validation(cfg)
-    print(json.dumps(report, indent=2, sort_keys=True))
-    return 0
+    try:
+        report = run_validation(cfg)
+    except Exception as exc:  # noqa: BLE001 - preserve sanitized diagnostic record and exit 3
+        _write_sanitized_error_report(cfg.out_path, cfg.model_dir, exc)
+        diag = {
+            "validation": {
+                "verdict": "execution_error",
+                "passed": False,
+                "exit_code": EXIT_EXECUTION_ERROR,
+                "error_type": type(exc).__name__,
+                "error_code": "execution_error",
+            }
+        }
+        print(json.dumps(diag, indent=2, sort_keys=True))
+        return EXIT_EXECUTION_ERROR
+
+    verdict = evaluate_validation_report(
+        report,
+        expected_model_id=cfg.model_id,
+        expected_model_revision=cfg.model_revision,
+        expected_device=cfg.device,
+        expected_dtype=cfg.dtype,
+        require_run_provenance=True,
+    )
+    if isinstance(report, dict):
+        report["validation"] = verdict
+    print(json.dumps(report if isinstance(report, dict) else {"validation": verdict}, indent=2, sort_keys=True))
+    return verdict["exit_code"]
 
 
 if __name__ == "__main__":

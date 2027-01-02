@@ -156,7 +156,10 @@ reproducibility_harness:
 historical_metadata_corrections: >-
   2027-01-02 (ML1-053): updated throughput_note wording only to clarify that the causal contribution of
   encode_batch_size=8 was not isolated experimentally, and added reproducibility_harness metadata.
-  All recorded measurements and validation-summary.json bytes (SHA-256
+  2027-01-02 (ML1-054): the published 50fe2cb harness (7ec710a1...abec) did not enforce validation verdicts
+  in main(); it was superseded by hardened validator 20815778...8e05 and re-verified as separate run
+  experiments/ml1/gtr-t5-base-p08b-002/ (exit 0, 47 checks passed).
+  All recorded run 001 measurements and validation-summary.json bytes (SHA-256
   4562b4c45b18e3d04eb273c17ebf628d90524e64b1d0c35fd293e4394bd69bd5) remain unchanged.
 limitations: >-
   Single Apple M4 macOS host (CPU float32, n=10 warm calls per batch size, newly generated synthetic sentences only).
