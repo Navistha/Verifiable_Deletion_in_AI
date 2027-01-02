@@ -1,0 +1,27 @@
+# ML 1 · Nehal. Verified local artifact metadata for the pinned gtr-t5-base safetensors snapshot.
+# Weights and manifest live outside Git under shared/ml1/models/ (git-ignored).
+owner: ml1
+name: sentence-transformers/gtr-t5-base
+version: 9801579ce813fb37541e6098dffd17959fffcd6e
+date: "2027-01-01"
+sha256: dc0a4db07c208c9404b104ad3f93d1a15e5ae1c7a232e06c64664a1d69530113  # canonical entries_sha256 of the 12-file snapshot
+manifest_file_sha256: 12f96c9ce4d6d25df93bc242155db6a1f980e1355c112b1cb331286d08e155ca
+path: shared/ml1/models/gtr-t5-base
+manifest_path: shared/ml1/models/gtr-t5-base-manifest.json
+configuration: >-
+  12 required safetensors/tokenizer/config runtime files (223,813,433 B, 0 symlinks);
+  materialized via isolated staging dir from Hugging Face revision
+  9801579ce813fb37541e6098dffd17959fffcd6e (Apache-2.0, en, T5EncoderModel, 768-dim,
+  max_seq_length=512, stored FP16). Provenance: matched_recorded_hf_lfs_digests
+  (upstream_revision_verified: false — API LFS metadata match is not a signed proof).
+source_run: experiments/ml1/gtr-t5-base-p08b-001/run.yaml
+lfs_digests:
+  model.safetensors:
+    size_bytes: 219268776
+    sha256: 09fb3d444f67e758ee202396e36971d94d6da970f0283fd21b9c1348f361bcb4
+  2_Dense/model.safetensors:
+    size_bytes: 2359416
+    sha256: 3d370013b5e62231ecbdf20827d3a69db443dd3542469eecea2c25c11f2a8024
+  spiece.model:
+    size_bytes: 791656
+    sha256: d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86

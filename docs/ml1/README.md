@@ -18,6 +18,7 @@ App deployments, independent scans and early ML. Pin one deployment. Seed two sy
 - [Offline preservation utilities (P05F1)](../../ml/apps-audit/preservation/README.md)
 - [Offline matched-pair preparation helpers (P05F2, draft)](../../ml/apps-audit/preparation/README.md)
 - [Offline pilot framework (P05F3–F7, draft)](../../ml/apps-audit/pilot/README.md)
+- [Local OpenAI-compatible embedding endpoint (P08b, draft)](../../ml/apps-audit/embeddings/README.md)
 - [Audit rows](../../ml/apps-audit/audit-runs)
 - [Early transfers](../../ml/early-ml/HANDOVER.md)
 - [Java inputs](../java1/three-apps-and-fides.md)

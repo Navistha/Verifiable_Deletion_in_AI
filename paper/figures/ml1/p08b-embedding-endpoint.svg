@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 610" width="1000" height="610">
+<title>Local gtr-t5-base embedding endpoint (P08b v3)</title>
+<rect x="0" y="0" width="1000" height="610" rx="9" fill="white"/>
+<text x="40" y="39" text-anchor="start" font-family="DejaVu Sans" font-size="19" font-weight="700" fill="#00695c">IMPLEMENTED (V3)   /   OFFLINE CPU FP32 SMOKE VERIFIED   /   NO APP INTEGRATION</text>
+<text x="40" y="85" text-anchor="start" font-family="DejaVu Sans" font-size="32" font-weight="700" fill="#112d41">Local gtr-t5-base embedding endpoint (P08b v3)</text>
+<rect x="40" y="111" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#00695c">Callers (Open WebUI / Dify / RAGFlow)</text>
+<text x="262" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">/v1/embeddings &amp; /v1/models (Java 1: Ollama)</text>
+<rect x="516" y="111" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="143" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#235895">Loopback &amp; Auth (127.0.0.1:8340)</text>
+<text x="738" y="173" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">Bearer on serve; offline CLI needs no key</text>
+<path d="M262 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 196v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="225" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#00695c">Request Validator (protocol.py)</text>
+<text x="262" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">No dup keys/NaN/token-IDs; measured L2 norm</text>
+<rect x="516" y="225" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#235895">HTTP &amp; Lifecycle (service.py)</text>
+<text x="738" y="287" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">HTTP=16 vs infer=1; bounded load; drain</text>
+<path d="M262 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 310v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="339" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#00695c">Manifest v2 &amp; dir_fd (backends.py)</text>
+<text x="262" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">12 files; canonical ID+SHA; create-manifest</text>
+<rect x="516" y="339" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="371" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#235895">Synthetic Backend (dev/tests ONLY)</text>
+<text x="738" y="401" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">SHA-256 unit vecs; refused in research</text>
+<path d="M262 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<path d="M738 424v22m-6 -6l6 6 6 -6" stroke="#112d41" fill="none" stroke-width="2"/>
+<rect x="40" y="453" width="444" height="82" rx="9" fill="#e6f4f1"/>
+<text x="262" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#00695c">gtr-t5-base (9801579c, Apache-2.0)</text>
+<text x="262" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">T5Enc-&gt;Pool-&gt;Dense-&gt;3_Norm (CPU FP32 OK)</text>
+<rect x="516" y="453" width="444" height="82" rx="9" fill="#edf3fa"/>
+<text x="738" y="485" text-anchor="middle" font-family="DejaVu Sans" font-size="17.5" font-weight="700" fill="#235895">PrivacyLogger (allowlist JSON only)</text>
+<text x="738" y="515" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">Scalars only; 0 leaks (stderr warns mixed)</text>
+<text x="500" y="582" text-anchor="middle" font-family="DejaVu Sans" font-size="12.6" font-weight="400" fill="#112d41">Offline real-model smoke validated (gtr-t5-base-p08b-001, CPU FP32, synthetic text); no app integration claimed.</text>
+</svg>

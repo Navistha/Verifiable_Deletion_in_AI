@@ -154,6 +154,26 @@ jobs:
             exit 1
           fi
 
+      # Offline: deterministic synthetic model fixtures and loopback HTTP tests only. No model download or GPU.
+      - name: Embedding endpoint tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s ml/apps-audit/embeddings -v 2>&1 | tee "$RUNNER_TEMP/ml1-embeddings.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-embeddings.log"; then
+            echo "::error::No tests ran in ml/apps-audit/embeddings"
+            exit 1
+          fi
+
+      # Offline: stdlib helper/calculation and summary-consistency tests only. Real-model validation stays opt-in.
+      - name: P08b validation harness tests
+        timeout-minutes: 5
+        run: |
+          python -m unittest discover -s experiments/ml1/gtr-t5-base-p08b-001 -v 2>&1 | tee "$RUNNER_TEMP/ml1-p08b-harness.log"
+          if ! grep -Eq '^Ran [1-9][0-9]* tests? in ' "$RUNNER_TEMP/ml1-p08b-harness.log"; then
+            echo "::error::No tests ran in experiments/ml1/gtr-t5-base-p08b-001"
+            exit 1
+          fi
+
       - name: Repository layout
         timeout-minutes: 2
         run: python scripts/prepare-layout.py

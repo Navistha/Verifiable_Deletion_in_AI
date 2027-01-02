@@ -1,5 +1,6 @@
 """Rebuild ML1 vector figures with Python 3 and PyYAML."""
 import csv
+import json
 from pathlib import Path
 from html import escape
 import yaml
@@ -649,6 +650,82 @@ def t0_c1_c2_consistency_plot() -> None:
           note_size=12.4)
 
 
+def p08b_real_model_smoke_plot() -> None:
+    """Plot observed CPU float32 warm latency and throughput directly from validation-summary.json."""
+    summary_path = OUT.parents[2] / "experiments/ml1/gtr-t5-base-p08b-001/validation-summary.json"
+    doc = json.loads(summary_path.read_text(encoding="utf-8"))
+    perf = doc["performance"]
+    batches = perf["batches"]
+    keys = ("1", "8", "16")
+    labels = ["Batch 1\n(cfg: 1 chunk)", "Batch 8\n(cfg: 1 chunk)", "Batch 16\n(cfg: 2×8 chunks)"]
+    med_ms = [float(batches[k]["median_ms"]) for k in keys]
+    p95_ms = [float(batches[k]["p95_ms"]) for k in keys]
+    tput = [float(batches[k]["throughput_items_per_s"]) for k in keys]
+    idle_rss = round(float(doc["initialization"]["idle_rss_mib"]))
+    rss_vals = [float(batches[k]["rss_after_mib"]) for k in keys]
+    rss_min, rss_max = round(min(rss_vals)), round(max(rss_vals))
+    warmup_n = int(perf["warmup_calls_per_batch_size"])
+    meas_n = int(perf["measured_calls_per_batch_size"])
+    y_top, chart_h = 185, 240
+    y_base = y_top + chart_h
+
+    # Left panel: median & p95 latency (ms)
+    body = [
+        label(270, 146, f"Warm latency (ms, CPU FP32, n={meas_n})", 14.2, INK, 700),
+        label(730, 146, "Throughput (items/s; cfg encode_batch_size=8)", 13.8, INK, 700),
+    ]
+    lat_max = 160.0
+    for tick in (0, 40, 80, 120, 160):
+        yy = y_base - (tick / lat_max) * chart_h
+        body.append(f'<line x1="78" y1="{yy:.1f}" x2="460" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(68, yy + 5, str(tick), 11.8, MUTED, 400, "end"))
+    for i, (lbl, m_val, p_val) in enumerate(zip(labels, med_ms, p95_ms)):
+        cx = 142 + i * 128
+        h_m = (m_val / lat_max) * chart_h
+        h_p = (p_val / lat_max) * chart_h
+        body += [
+            f'<rect x="{cx - 32:.1f}" y="{y_base - h_m:.1f}" width="28" height="{h_m:.1f}" rx="3" fill="{BLUE}"/>',
+            label(cx - 18, y_base - h_m - 6, f"{m_val:.1f}", 10.6, INK, 700),
+            f'<rect x="{cx + 4:.1f}" y="{y_base - h_p:.1f}" width="28" height="{h_p:.1f}" rx="3" fill="{AMBER}"/>',
+            label(cx + 18, y_base - h_p - 6, f"{p_val:.1f}", 10.6, INK, 700),
+        ]
+        l1, l2 = lbl.split("\n")
+        body += [label(cx, y_base + 22, l1, 11.2, INK, 700), label(cx, y_base + 38, l2, 10.2, MUTED, 400)]
+
+    # Right panel: throughput (items/s)
+    tp_max = 150.0
+    for tick in (0, 50, 100, 150):
+        yy = y_base - (tick / tp_max) * chart_h
+        body.append(f'<line x1="540" y1="{yy:.1f}" x2="928" y2="{yy:.1f}" stroke="#dfe6ec" stroke-width="1"/>')
+        body.append(label(530, yy + 5, str(tick), 11.8, MUTED, 400, "end"))
+    for i, (lbl, t_val) in enumerate(zip(labels, tput)):
+        cx = 606 + i * 128
+        h_t = (t_val / tp_max) * chart_h
+        body += [
+            f'<rect x="{cx - 24:.1f}" y="{y_base - h_t:.1f}" width="48" height="{h_t:.1f}" rx="3" fill="{GREEN}"/>',
+            label(cx, y_base - h_t - 6, f"{t_val:.1f}", 11.2, INK, 700),
+        ]
+        l1, l2 = lbl.split("\n")
+        body += [label(cx, y_base + 22, l1, 11.2, INK, 700), label(cx, y_base + 38, l2, 10.2, MUTED, 400)]
+
+    ch = doc["checks"]
+    body += [
+        box(42, 496, 916, 58, "#f4f7f9"),
+        label(500, 518,
+              f"Exact 0.0 diff: repeat, reorder, dup, b64, direct ST, restart | single-vs-batch={ch['single_vs_batch_max_abs_diff']:.2e} | norm dev<={ch['norm_max_dev_from_1']:.1e}",
+              12.0, INK, 700),
+        label(500, 540,
+              f"Blue = median, Amber = p95 ({warmup_n} warm-ups discarded, n={meas_n}) | Idle RSS {idle_rss} MiB, post-infer {rss_min}-{rss_max} MiB | Synthetic ONLY (not a benchmark).",
+              10.6, MUTED, 400),
+    ]
+    write("p08b-real-model-smoke.svg",
+          "gtr-t5-base local endpoint smoke check (CPU FP32)",
+          "SYNTHETIC SENTENCES ONLY   /   OFFLINE LOOPBACK   /   NOT A BENCHMARK",
+          body,
+          "Source: gtr-t5-base-p08b-001/validation-summary.json (plateau cause not isolated). No app integration.",
+          note_size=11.4)
+
+
 if __name__ == "__main__":
     observed()
     store_matrix()
@@ -657,6 +734,7 @@ if __name__ == "__main__":
     control_relocation_plot()
     clock_jitter_plot()
     t0_c1_c2_consistency_plot()
+    p08b_real_model_smoke_plot()
     flow("scanner.svg", "Offline Open WebUI scanner (v0, schema 2)", [
         [("Verified inputs & InspectionScope", "Snapshot copy + full registry (incl. neg control) + optional mappings.")],
         [("Raw bytes (streaming)", "All files, WAL, segments; SHA-256 + all_zero."), ("SQLite copies (mode=ro)", "webui.db + Chroma 1.5.9 (no FTS5 double).")],
@@ -688,4 +766,12 @@ if __name__ == "__main__":
         "Offline hardening of 9e72d91 (synthetic tests + R1/C2 read-only compat). Not live deletion evidence; source_run_id blank.",
         status="OFFLINE HARDENING (M1-M6)   /   NO LIVE DELETE",
         head_size=18, detail_size=13.5, note_size=13.2)
+    flow("p08b-embedding-endpoint.svg", "Local gtr-t5-base embedding endpoint (P08b v3)", [
+        [("Callers (Open WebUI / Dify / RAGFlow)", "/v1/embeddings & /v1/models (Java 1: Ollama)"), ("Loopback & Auth (127.0.0.1:8340)", "Bearer on serve; offline CLI needs no key")],
+        [("Request Validator (protocol.py)", "No dup keys/NaN/token-IDs; measured L2 norm"), ("HTTP & Lifecycle (service.py)", "HTTP=16 vs infer=1; bounded load; drain")],
+        [("Manifest v2 & dir_fd (backends.py)", "12 files; canonical ID+SHA; create-manifest"), ("Synthetic Backend (dev/tests ONLY)", "SHA-256 unit vecs; refused in research")],
+        [("gtr-t5-base (9801579c, Apache-2.0)", "T5Enc->Pool->Dense->3_Norm (CPU FP32 OK)"), ("PrivacyLogger (allowlist JSON only)", "Scalars only; 0 leaks (stderr warns mixed)")]],
+        "Offline real-model smoke validated (gtr-t5-base-p08b-001, CPU FP32, synthetic text); no app integration claimed.",
+        status="IMPLEMENTED (V3)   /   OFFLINE CPU FP32 SMOKE VERIFIED   /   NO APP INTEGRATION",
+        head_size=17.5, detail_size=12.6, note_size=12.6)
     native_delete_flow()

@@ -1,0 +1,167 @@
+# ML 1 · Nehal. Controlled offline real-model validation run for the local OpenAI-compatible embedding endpoint (P08b v3).
+# Research log ML1-052. Synthetic harmless sentences only: zero app data, zero pilot evidence, zero real canaries, zero app integration.
+owner: ml1
+run_id: gtr-t5-base-p08b-001
+git_commit: bcaf8e5d9d969ce198dbde85e09fb63fa287bb34  # base commit of isolated worktree (uncommitted v3 changes)
+command: >-
+  uv lock --python 3.11 --project ml/apps-audit/embeddings;
+  uv sync --locked --extra runtime --no-python-downloads --project ml/apps-audit/embeddings;
+  snapshot_download(repo_id=sentence-transformers/gtr-t5-base, revision=9801579ce813fb37541e6098dffd17959fffcd6e, allow_patterns=12_REQUIRED_FILES) -> materialize regular files into shared/ml1/models/gtr-t5-base;
+  python ml/apps-audit/embeddings/server.py create-manifest --execution-mode research --cache-dir shared/ml1/models/gtr-t5-base --out shared/ml1/models/gtr-t5-base-manifest.json;
+  python ml/apps-audit/embeddings/server.py verify-manifest --execution-mode research --cache-dir shared/ml1/models/gtr-t5-base --manifest shared/ml1/models/gtr-t5-base-manifest.json;
+  HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 validate_real_model.py (CPU float32, loopback 127.0.0.1:8340, bearer auth, synthetic sentences only)
+configuration:
+  date_utc: "2027-01-01"
+  execution_mode: research
+  host: 127.0.0.1
+  port: 8340  # provisional ML1 port (8300-8399 block)
+  auth_mode: bearer  # ephemeral 48-char random token in env only; never logged or stored
+  model_id: sentence-transformers/gtr-t5-base
+  model_aliases: [gtr-t5-base]  # client lookup alias only; backend identity remains canonical
+  model_revision: 9801579ce813fb37541e6098dffd17959fffcd6e
+  license: apache-2.0
+  device: cpu
+  requested_dtype: float32
+  cpu_threads: 4
+  load_mode: eager
+  requested_normalize_embeddings: true
+  pipeline_has_normalize_module: true
+  effective_normalization: l2_normalized_by_pipeline_and_encode
+  max_seq_length: 512
+  encode_batch_size: 8
+  max_batch_size: 64
+  max_http_concurrency: 16
+  max_concurrency: 1
+  offline_mode: true
+  env_flags: {HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", TOKENIZERS_PARALLELISM: "false"}
+seed: null  # deterministic eval()/inference_mode() CPU float32 forward pass on fixed newly generated sentences
+versions:
+  os: macOS 27.0 (arm64, Apple M4, 16.0 GiB RAM)
+  python: 3.11.15
+  uv: 0.8.13
+  uv_lock_bytes: 206747
+  uv_lock_sha256: 27dcfce6396e257f8e66c6674c399ef44c51b737b5599a627877961c5d558940
+  packages:
+    sentence-transformers: 5.5.1
+    torch: 2.16.0
+    transformers: 5.27.1
+    numpy: 2.4.6
+    safetensors: 0.8.0
+    sentencepiece: 0.2.3
+    scipy: 1.17.1
+    scikit-learn: 1.9.1
+    huggingface-hub: 2.9.0
+    tokenizers: 0.23.3
+  torch_mps_available: true  # MPS intentionally NOT tested in this CPU float32 baseline run
+inputs:
+  - synthetic newly generated harmless English, Unicode, and multilingual sentences only (no app data, no pilot evidence, no real experiment canaries)
+  - "mock marker string: mocktokenprefix0123456789abcdef0123456789ab (T5Tokenizer count: 23 tokens)"
+results:
+  - experiments/ml1/gtr-t5-base-p08b-001/validation-summary.json
+  - registry/ml1/gtr-t5-base-9801579c.yaml
+  - shared/ml1/models/gtr-t5-base/  # ignored persistent local snapshot; 12 regular files, 0 symlinks, 223,813,433 B
+  - shared/ml1/models/gtr-t5-base-manifest.json  # ignored local manifest v2; mode 0600; file sha256 12f96c9ce4d6d25df93bc242155db6a1f980e1355c112b1cb331286d08e155ca
+storage:
+  venv_dir: ml/apps-audit/embeddings/.venv  # ignored local env; 840,528 KiB (820.8 MiB); 48 packages
+  root_apps_audit_venv_kib: 76  # untouched zero-dependency env
+  uv_sync_elapsed_s: 89.13
+  uv_sync_host_free_before_kib: 12454984
+  uv_sync_host_free_after_kib: 11571780
+  uv_sync_host_delta_mib: -862.5
+  model_download_elapsed_s: 39.21
+  model_target_kib: 218604  # 213.5 MiB materialized regular files
+  model_staging_kib: 218628  # 213.5 MiB isolated hub-cache staging dir (retained; zero deletions)
+  model_dl_host_free_before_kib: 11583296
+  model_dl_host_free_after_kib: 13381084  # +1755.7 MiB host fluctuation from external macOS reclaimable/purgeable activity; NOT attributed to download
+  host_disk_note: All storage stayed comfortably above the 8.0 GiB conservative floor and 5.0 GiB hard floor.
+predeclared_tolerances:
+  unit_norm_abs_tol: 1.0e-4
+  repeated_identical_tol: 0.0
+  single_vs_batch_max_abs_tol: 1.0e-5
+  batch_reorder_max_abs_tol: 1.0e-5
+  duplicate_in_batch_tol: 0.0
+  float_vs_base64_max_abs_tol: 1.0e-6
+  direct_st_vs_endpoint_tol: 1.0e-5
+measurements:
+  manifest_verification:
+    entries_sha256: dc0a4db07c208c9404b104ad3f93d1a15e5ae1c7a232e06c64664a1d69530113
+    files_verified: 12
+    total_bytes: 223813433
+    local_file_integrity: verified
+    manifest_completeness: complete
+    model_source_provenance: matched_recorded_hf_lfs_digests
+    upstream_revision_verified: false
+    research_ready: true
+  initialization:
+    direct_st_load_s: 1.483
+    endpoint_run1_ready_s: 12.295
+    endpoint_restart_ready_s: 11.240
+    idle_rss_mib: 638.23
+  numerical_agreement:
+    vectors_checked: 12
+    dimensions_all_768: true
+    values_all_finite: true
+    norm_min: 0.99999999
+    norm_max: 1.0000001
+    norm_max_dev_from_1: 1.0e-7
+    repeated_identical_max_abs_diff: 0.0  # exact equality (n=3)
+    single_vs_batch_max_abs_diff: 1.043081283569336e-7  # approximate; FP32 padding/BLAS associativity
+    batch_reorder_max_abs_diff: 0.0  # exact equality
+    duplicate_in_batch_max_abs_diff: 0.0  # exact equality
+    float_vs_base64_max_abs_diff: 0.0  # exact equality
+    direct_st_vs_endpoint_max_abs_diff: 0.0  # exact equality
+    offline_restart_vs_run1_max_abs_diff: 0.0  # exact equality
+  input_and_boundary_checks:
+    empty_input: {status: 400, code: empty_input}
+    unicode_input: {status: 200, prompt_tokens: 30}
+    truncation_truncate_mode: {511: [511, 0], 512: [512, 0], 513: [512, 1], 600: [512, 1]}  # [prompt_tokens, truncated_header]
+    truncation_error_mode: {512: 200, 513: [400, input_too_many_tokens]}
+  qualitative_smoke_only:
+    semantic_english_cosines: {related_pair: 0.736756, unrelated_pair_1: 0.436018, unrelated_pair_2: 0.43304}
+    multilingual_cosines: {en_vs_fr: 0.758368, en_vs_es: 0.614834}
+  warm_performance_cpu_fp32:
+    warmup_calls_per_batch_size: 3
+    measured_calls_per_batch_size: 10
+    batch_1: {min_ms: 23.67, median_ms: 23.98, p95_ms: 27.66, max_ms: 27.66, mean_ms: 24.71, items_per_s: 40.46, rss_after_mib: 939.11}
+    batch_8: {min_ms: 68.02, median_ms: 68.58, p95_ms: 69.18, max_ms: 69.18, mean_ms: 68.57, items_per_s: 116.68, rss_after_mib: 939.41}
+    batch_16: {min_ms: 132.96, median_ms: 134.75, p95_ms: 141.04, max_ms: 141.04, mean_ms: 135.37, items_per_s: 118.19, rss_after_mib: 909.69}
+    throughput_note: >-
+      Observed batch=16 throughput (118.19 items/s) is similar to batch=8 (116.68 items/s),
+      consistent with internal encode_batch_size=8 processing two sequential chunks of 8;
+      however, the causal contribution of encode_batch_size was not isolated experimentally
+      (no sweep of encode_batch_size was run).
+  shutdown_and_logging:
+    exit_codes: {run1: 0, error_mode_run: 0, restart_run: 0}
+    total_json_log_lines: 73
+    non_json_stderr_lines: 16  # tqdm weight-load progress bar and transformers 513-token warning printed to stderr alongside JSONL
+    has_torch_dtype_warning: false
+    privacy_leaks_across_all_stderr: 0
+    shutdown_event_logged: true
+reproducibility_harness:
+  original_executed_script: validate_real_model.py  # preserved privately; run 001 executed this script, NOT the sanitized copy below
+  original_executed_sha256: 5c16d8c428237b4a7603abeb62ea78487d43818f305f015eb8fe779191c93c0a
+  published_sanitized_path: experiments/ml1/gtr-t5-base-p08b-001/validate_real_model.py
+  published_sanitized_sha256: 7ec710a176421393689f401b8ca1de7f5b7238bad3195589808c00747908abec
+  published_tests_path: experiments/ml1/gtr-t5-base-p08b-001/test_validate_real_model.py
+  published_tests_sha256: b649bffc4a2bc226f79c355d8f7a654aba8da7ac3272b0ea656e07ca8942ccbb
+  ci_execution: opt_in_only_for_real_model  # ordinary CI runs only test_validate_real_model.py (stdlib offline)
+  differences_from_executed_original: >-
+    Replaced hardcoded local/temp/artifact paths with CLI arguments and CODEOWNERS/DOCUMENTATION.md
+    repo-root detection; moved offline env-var mutation out of module import scope into run_validation()
+    and build_server_env(); kept pure calculation/env/stderr/leak/consistency helpers stdlib-only with
+    lazy torch/sentence_transformers imports; replaced assert guards with explicit RuntimeError;
+    bounded build_token_len(max_steps=16); enforced loopback-only host and non-overwrite/outside-model-dir
+    output guards; reported leak counts/categories only (no echoed tokens); recorded harness_sha256,
+    timing_method, percentile_method, memory_method, and explicit non-leak flags (report schema_version 2).
+historical_metadata_corrections: >-
+  2027-01-02 (ML1-053): updated throughput_note wording only to clarify that the causal contribution of
+  encode_batch_size=8 was not isolated experimentally, and added reproducibility_harness metadata.
+  All recorded measurements and validation-summary.json bytes (SHA-256
+  4562b4c45b18e3d04eb273c17ebf628d90524e64b1d0c35fd293e4394bd69bd5) remain unchanged.
+limitations: >-
+  Single Apple M4 macOS host (CPU float32, n=10 warm calls per batch size, newly generated synthetic sentences only).
+  Does NOT establish benchmark-grade performance, universal semantic quality, multilingual suitability (gtr-t5-base is en-only),
+  cross-OS/GPU/MPS numerical reproducibility, cryptographic upstream origin (upstream_revision_verified stays false),
+  or integration with Open WebUI, Dify, RAGFlow, or Java 1. Note that third-party transformers/tqdm stderr lines mix with
+  PrivacyLogger JSONL output on stderr. Initial validation script run stopped at stderr JSON parsing because of those non-JSON
+  lines; no server defect occurred, and the parser was updated to separate JSONL from non-JSON stderr while scanning all lines for leaks.

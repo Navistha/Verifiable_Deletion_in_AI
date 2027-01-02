@@ -1,0 +1,30 @@
+# ML 1 local OpenAI-compatible embedding endpoint (P08b).
+# Dedicated sub-project so ml/apps-audit/ remains zero-dependency for CI and scanners.
+# The HTTP server, validation, auth, privacy logger, and synthetic test backend use
+# the Python 3.11 standard library only. Real gtr-t5-base inference requires the
+# optional `runtime` extra below, installed into a dedicated local .venv ONLY after
+# owner authorization (uv.lock is intentionally deferred until installation is approved).
+[project]
+name = "ml1-local-embeddings"
+version = "0.1.0"
+description = "Local OpenAI-compatible /v1/embeddings endpoint for controlled gtr-t5-base audits"
+requires-python = ">=3.11,<3.14"
+dependencies = []
+
+[project.optional-dependencies]
+# Pinned/bounded ranges verified against PyPI metadata on 2027-01-01 (no packages installed).
+# sentence-transformers 5.5.1 aligns with Open WebUI v0.13.5's container version.
+# numpy<2.6 preserves Python 3.11 compatibility (numpy 2.6.0 requires Python >=3.12).
+# Transitive scipy/scikit-learn versions must be resolved under Python 3.11 via `uv lock`
+# (latest scikit-learn 1.10.0 and scipy 1.18.1 require Python >=3.12).
+runtime = [
+    "sentence-transformers==5.5.1",
+    "torch>=2.2,<3",
+    "transformers>=4.41,<6",
+    "numpy>=1.26,<2.6",
+    "safetensors>=0.4,<1",
+    "sentencepiece>=0.2,<1",
+]
+
+[tool.uv]
+package = false
